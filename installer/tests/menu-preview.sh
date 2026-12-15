@@ -12,9 +12,10 @@ assert_absent() {
 }
 run_menu() { printf '%s' "$1" | bash "$ROOT/install.sh" --plain; }
 out="$(run_menu $'back\n')"
-assert_contains "$out" 'MAIN MENU'
+assert_contains "$out" 'Installation & Administration'
 assert_contains "$out" 'No system changes'
 assert_absent "$out" '1) New installation'
+assert_absent "$out" 'Up/Down: Navigate'
 out="$(run_menu $'new\ndevelopment\n\n\n\n\ninstall\nback\n')"
 assert_contains "$out" 'Development / Review'
 assert_contains "$out" 'http://fluidweb.localhost'
@@ -39,13 +40,13 @@ assert_contains "$out" 'No commands were run'
 assert_contains "$out" 'Uninstall'
 assert_absent "$out" 'Repair installation'
 out="$(run_menu $'requirements\ncheck\ndiagnostics\ncheck\nback\n')"
-assert_contains "$out" 'SYSTEM REQUIREMENTS'
+assert_contains "$out" 'System Requirements'
 assert_contains "$out" 'Nginx (host)'
-assert_contains "$out" 'DIAGNOSTICS'
+assert_contains "$out" 'Diagnostics'
 out="$(run_menu $'1\nback\n')"
 assert_contains "$out" 'Invalid action'
 out="$(run_menu '')"
-assert_contains "$out" 'MAIN MENU'
+assert_contains "$out" 'Installation & Administration'
 # Validate the actual terminal key decoder using byte sequences.
 source "$ROOT/installer/lib/ui.sh"
 [[ "$(printf '\033[A' | ui_read_key)" == up ]]
@@ -55,4 +56,26 @@ source "$ROOT/installer/lib/ui.sh"
 [[ "$(printf '\n' | ui_read_key)" == enter ]]
 [[ "$(printf '\033' | ui_read_key)" == back ]]
 [[ "$(printf '1' | ui_read_key)" == ignore ]]
+# Exercise the interactive selector using actual escape bytes, without a TTY.
+source "$ROOT/installer/lib/log.sh"
+selector_output() (
+  UI_ALTERNATE=1
+  menu_select picked first 'first|First option' 'second|Second option' 'back|Back'
+  printf 'SELECTED:%s\n' "$picked"
+)
+out="$(printf '\033[A\n' | selector_output)"
+assert_contains "$out" 'SELECTED:first'
+assert_contains "$out" 
+\033[38;5;208m> First option'
+assert_absent "$out" 'Up/Down: Navigate'
+out="$(printf '\033[B\033[B\033[B\n' | selector_output)"
+assert_contains "$out" 'SELECTED:back'
+out="$(printf '\033[B\033[A\033[A\n' | selector_output)"
+assert_contains "$out" 'SELECTED:first'
+out="$(printf '\033[B\n' | selector_output)"
+assert_contains "$out" 'SELECTED:second'
+out="$(ui_screen 'New Installation / Environment')"
+assert_contains "$out" 'FluidWeb Platform Manager'
+assert_contains "$out" 'New Installation / Environment'
+assert_absent "$out" 'Installation & Administration'
 printf '%s\n' 'Menu preview smoke tests passed.'

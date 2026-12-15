@@ -38,7 +38,7 @@ valid_domain() {
 
 installation_preview() {
   local mode="$1" name="$2" domain="$3" port="$4"
-  ui_screen "INSTALLATION / $mode"
+  ui_screen "Installation / $mode"
   printf '%-22s %s\n' 'Instance:' "$name" 'Domain:' "$domain" \
     'Nginx upstream:' "127.0.0.1:$port"
   printf '\n%s\n\n' 'Installation selected. Preview of the installation stages:'
@@ -51,7 +51,7 @@ installation_preview() {
 
 new_installation() {
   local mode name directory port domain url default_port choice previous_name default_directory
-  ui_screen 'NEW INSTALLATION / Environment'
+  ui_screen 'New Installation / Environment'
   printf '%s\n\n' 'Select the environment to configure.'
   menu_select mode development \
     'development|Development - editable sources, automatic reload' \
@@ -64,7 +64,7 @@ new_installation() {
   directory="/opt/fluidweb/$name"
   port="$default_port"
   while true; do
-    ui_screen "NEW INSTALLATION / $mode / Configuration"
+    ui_screen "New Installation / $mode / Configuration"
     printf '%s\n\n' 'Press Enter to accept a default; type :back in any field to go back.'
     previous_name="$name"
     ui_field name 'Instance name' "$name" || return 0
@@ -100,7 +100,7 @@ new_installation() {
     else
       url="https://$domain (TLS configuration pending)"
     fi
-    ui_screen "NEW INSTALLATION / $mode / Review"
+    ui_screen "New Installation / $mode / Review"
     printf '%-22s %s\n' 'Environment:' "$mode" 'Instance:' "$name" \
       'Runtime directory:' "$directory" 'Domain:' "$domain" \
       'Frontend upstream:' "127.0.0.1:$port" 'Application URL:' "$url" \
@@ -118,7 +118,7 @@ new_installation() {
 }
 
 show_requirements() {
-  ui_screen 'SYSTEM REQUIREMENTS'
+  ui_screen 'System Requirements'
   printf '%-27s %s\n' 'Linux / CPU architecture' 'Not checked' \
     'Docker Engine' 'Not checked' 'Docker Compose v2' 'Not checked' 'Nginx (host)' 'Not checked' \
     'Memory / disk space' 'Not checked' 'Network / ports' 'Not checked' \
@@ -130,7 +130,7 @@ show_requirements() {
 }
 
 show_diagnostics() {
-  ui_screen 'DIAGNOSTICS'
+  ui_screen 'Diagnostics'
   printf '%-25s %s\n' 'Docker connectivity' 'Not checked' \
     'Instance discovery' 'Not checked' 'Host Nginx / vhost' 'Not checked' 'Frontend / API health' 'Not checked' \
     'Database readiness' 'Not checked' 'Installer logs' 'Not available in preview'
@@ -142,7 +142,7 @@ show_diagnostics() {
 
 instance_action() {
   local action="$1" instance="$2" choice
-  ui_screen "MANAGE / $instance / $action"
+  ui_screen "Manage / $instance / $action"
   case "$action" in
     'View logs') echo_note 'No real logs are available in the preview.'; pause; return 0 ;;
     'Configuration')
@@ -168,7 +168,7 @@ instance_action() {
 manage_instance() {
   local instance="$1" environment="$2" choice
   while true; do
-    ui_screen 'MANAGE FLUIDWEB'
+    ui_screen 'Manage FluidWeb'
     printf '%-18s %s\n' 'Instance:' "$instance (sample)" 'Environment:' "$environment" \
       'Status:' 'Not checked - preview only'
     printf '\n'
@@ -195,7 +195,7 @@ manage_instance() {
 manage_installations() {
   local choice
   while true; do
-    ui_screen 'MANAGE INSTALLATIONS'
+    ui_screen 'Manage Installations'
     printf '%s\n\n' 'Example instances for testing navigation. No real instances were discovered.'
     menu_select choice development 'development|fluidweb-dev (Development - sample)' \
       'production|fluidweb-prod (Production - sample)' 'back|Back' || return 0
@@ -210,7 +210,7 @@ manage_installations() {
 main() {
   local choice
   while true; do
-    ui_screen 'MAIN MENU'
+    ui_screen 'Installation & Administration'
     menu_select choice new \
       'new|New installation' 'manage|Manage installations' \
       'requirements|System requirements' 'diagnostics|Diagnostics' 'back|Exit' || return 0

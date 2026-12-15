@@ -6,7 +6,7 @@ Run from the repository root:
 bash install.sh
 ```
 
-Use Up/Down to highlight an option, Enter to select, and Esc to go back (or exit from the main menu). Forms use Enter to accept a value and :back to return. Plain text mode: `bash install.sh --plain`; enter an action name instead of a number. This also applies automatically without a compatible terminal. Set NO_COLOR to disable colors. The interactive interface uses native ANSI terminal sequences and restores the terminal on exit.
+Use Up/Down to highlight an option in orange, Enter to select, and Esc to go back (or exit from the main menu). Selection stops at the first and last options. The header subtitle follows the current screen; no navigation legend is printed. Forms use Enter to accept a value and :back to return. Plain text mode: `bash install.sh --plain`; enter an action name instead of a number. This also applies automatically without a compatible terminal. Set NO_COLOR to disable colors. The interactive interface uses native ANSI terminal sequences and restores the terminal on exit.
 
 This is an interface prototype, not an installer. All instances, configuration values and statuses are illustrative. No discovery, Docker, sudo, package installation, configuration writes or lifecycle operations are executed. Confirmation screens deliberately do not execute actions.
 

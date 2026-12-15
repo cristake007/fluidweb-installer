@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
 # Native Bash/ANSI UI. All menus share one selector and semantic action IDs.
 UI_ALTERNATE=0
+ORANGE='\033[38;5;208m'
 
 ui_begin() {
   if [[ -t 0 && -t 1 && -n "${TERM:-}" && "${TERM}" != dumb && "${FLUIDWEB_PLAIN:-0}" != 1 ]]; then
     UI_ALTERNATE=1
     printf '\033[?1049h'
   else
-    RED='' GREEN='' YELLOW='' CYAN='' NC=''
+    RED='' GREEN='' YELLOW='' CYAN='' ORANGE='' NC=''
   fi
   if [[ -n "${NO_COLOR+x}" ]]; then
-    RED='' GREEN='' YELLOW='' CYAN='' NC=''
+    RED='' GREEN='' YELLOW='' CYAN='' ORANGE='' NC=''
   fi
 }
 
@@ -20,18 +21,25 @@ ui_end() {
   fi
 }
 
+# Center each header line within the existing 60-column frame.
+ui_header_line() {
+  local line="$1" color="${2:-}" padding
+  padding=$(( (60 - ${#line}) / 2 ))
+  (( padding >= 0 )) || padding=0
+  printf '%*s%b%s%b\n' "$padding" '' "$color" "$line" "$NC"
+}
+
 ui_screen() {
   local section="$1"
   if (( UI_ALTERNATE )); then
     printf '\033[2J\033[H'
   fi
   printf '\n%b%s%b\n' "$CYAN" '============================================================' "$NC"
-  printf '%b%s%b\n' "$GREEN" '             FluidWeb Platform Manager' "$NC"
-  printf '%s\n' '             Installation & Administration'
+  ui_header_line 'FluidWeb Platform Manager' "$GREEN"
+  ui_header_line "$section"
   printf '%b%s%b\n\n' "$CYAN" '============================================================' "$NC"
   echo_info 'UI PREVIEW | Sample data only | No system changes'
-  printf '\n%s\n' "$section"
-  printf '%s\n\n' '------------------------------------------------------------'
+  printf '\n'
 }
 
 pause() {
@@ -127,19 +135,16 @@ menu_select() {
       _shown="${_labels[_i]}"
       if (( _cols > 4 && ${#_shown} > _cols - 3 )); then _shown="${_shown:0:_cols-3}"; fi
       if (( _i == _index )); then
-        printf '%b> %s%b\n' "$GREEN" "$_shown" "$NC"
+        printf '%b> %s%b\n' "$ORANGE" "$_shown" "$NC"
       else
         printf '  %s\n' "$_shown"
       fi
     done
-    _shown='Up/Down: Navigate   Enter: Select   Esc: Back'
-    if (( _cols > 2 && ${#_shown} >= _cols )); then _shown='Up/Down Enter Esc'; fi
-    printf '%b%s%b\n' "$YELLOW" "$_shown" "$NC"
-    _drawn=$(( _visible + 1 ))
+    _drawn=$_visible
     _key="$(ui_read_key)" || return 1
     case "$_key" in
-      up) _index=$(( (_index + _count - 1) % _count )) ;;
-      down) _index=$(( (_index + 1) % _count )) ;;
+      up) if (( _index > 0 )); then _index=$(( _index - 1 )); fi ;;
+      down) if (( _index < _count - 1 )); then _index=$(( _index + 1 )); fi ;;
       enter) printf -v "$_result" '%s' "${_ids[_index]}"; return 0 ;;
       back) printf -v "$_result" '%s' "${_ids[_back]}"; return 0 ;;
     esac
