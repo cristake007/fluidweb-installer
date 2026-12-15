@@ -26,8 +26,32 @@ trap 'exit 143' TERM
 trap 'exit 129' HUP
 ui_begin
 
+valid_domain() {
+  local domain="$1" label
+  local -a labels
+  [[ "${#domain}" -le 253 && "$domain" == *.* && "$domain" != .* && "$domain" != *. && "$domain" != *..* ]] || return 1
+  IFS=. read -r -a labels <<< "$domain"
+  for label in "${labels[@]}"; do
+    [[ "$label" =~ ^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$ ]] || return 1
+  done
+  [[ ! "${labels[-1]}" =~ ^[0-9]+$ ]]
+}
+
+installation_preview() {
+  local mode="$1" name="$2" domain="$3" port="$4"
+  ui_screen "INSTALLATION / $mode"
+  printf '%-22s %s\n' 'Instance:' "$name" 'Domain:' "$domain" \
+    'Nginx upstream:' "127.0.0.1:$port"
+  printf '\n%s\n\n' 'Installation selected. Preview of the installation stages:'
+  printf '  - %s\n' 'Check host requirements' 'Prepare instance configuration' \
+    'Prepare Docker services' 'Configure host Nginx virtual host' \
+    'Verify platform availability'
+  printf '\n'
+  ui_preview_action
+}
+
 new_installation() {
-  local mode name directory port url default_port default_url choice
+  local mode name directory port domain url default_port choice previous_name default_directory
   ui_screen 'NEW INSTALLATION / Environment'
   printf '%s\n\n' 'Select the environment to configure.'
   menu_select mode 'Enter your choice' '' \
@@ -35,60 +59,61 @@ new_installation() {
     '2|Production - versioned release' '0|Back' || return 0
   case "$mode" in
     0) return 0 ;;
-    1) mode=Development; name=fluidweb-dev; default_port=8080 ;;
-    2) mode=Production; name=fluidweb-prod; default_port=443 ;;
+    1) mode=Development; name=fluidweb-dev; default_port=8080; domain=fluidweb.localhost ;;
+    2) mode=Production; name=fluidweb-prod; default_port=8081; domain='' ;;
   esac
   directory="/opt/fluidweb/$name"
   port="$default_port"
-  if [[ "$mode" == Development ]]; then
-    default_url="http://localhost:$port"
-  else
-    default_url='https://fluidweb.example'
-  fi
-  url="$default_url"
   while true; do
     ui_screen "NEW INSTALLATION / $mode / Configuration"
     printf '%s\n\n' 'Press Enter to accept a default; enter 0 in any field to go back.'
+    previous_name="$name"
     ui_field name 'Instance name' "$name" || return 0
     if [[ ! "$name" =~ ^[a-z][a-z0-9_-]{1,62}$ ]]; then
       echo_error 'Use 2-63 lowercase letters, digits, hyphens or underscores; start with a letter.'
-      name=fluidweb-dev
-      [[ "$mode" == Production ]] && name=fluidweb-prod
+      name="$previous_name"
       pause
       continue
     fi
-    ui_field directory 'Runtime directory' "/opt/fluidweb/$name" || return 0
-    ui_field port 'Published frontend port' "$port" || return 0
+    default_directory="$directory"
+    if [[ "$directory" == "/opt/fluidweb/$previous_name" ]]; then
+      default_directory="/opt/fluidweb/$name"
+    fi
+    ui_field directory 'Runtime directory' "$default_directory" || return 0
+    ui_field domain 'Domain (Nginx server name)' "$domain" || return 0
+    if ! valid_domain "$domain"; then
+      echo_error 'Enter a domain such as fluidweb.localhost or fluidweb.example.com, without scheme, path or port.'
+      domain=''
+      pause
+      continue
+    fi
+    domain="${domain,,}"
+    ui_field port 'Local frontend upstream port' "$port" || return 0
     if [[ ! "$port" =~ ^[0-9]{1,5}$ ]] || (( 10#$port < 1 || 10#$port > 65535 )); then
       echo_error 'Enter a port between 1 and 65535.'
       port="$default_port"
       pause
       continue
     fi
+    port=$((10#$port))
     if [[ "$mode" == Development ]]; then
-      url="http://localhost:$port"
+      url="http://$domain"
     else
-      url="$default_url"
+      url="https://$domain (TLS configuration pending)"
     fi
-    ui_field url 'Application URL' "$url" || return 0
     ui_screen "NEW INSTALLATION / $mode / Review"
-    printf '%-20s %s\n' 'Environment:' "$mode" 'Instance:' "$name" \
-      'Runtime directory:' "$directory" 'Frontend port:' "$port" \
-      'Application URL:' "$url" 'Database:' 'PostgreSQL 18 (internal)' \
+    printf '%-22s %s\n' 'Environment:' "$mode" 'Instance:' "$name" \
+      'Runtime directory:' "$directory" 'Domain:' "$domain" \
+      'Frontend upstream:' "127.0.0.1:$port" 'Application URL:' "$url" \
+      'Reverse proxy:' 'Nginx (host)' 'Database:' 'PostgreSQL 18 (internal)' \
       'Core:' 'PHP / Symfony' 'Frontend:' 'Angular / NG-ZORRO'
     printf '\n%s\n\n' 'Configuration is not persisted in the preview.'
     menu_select choice 'Enter your choice' '' \
-      '1|Preview installation confirmation' '2|Edit configuration' '0|Back' || return 0
+      '1|Install' '2|Edit configuration' '0|Back' || return 0
     case "$choice" in
       0) return 0 ;;
       2) continue ;;
-      1)
-        ui_screen 'INSTALLATION / Confirmation'
-        printf 'Install %s (%s)?\n\n' "$name" "$mode"
-        menu_select choice 'Enter your choice' '0' '1|Confirm (preview only)' '0|Cancel' || return 0
-        if [[ "$choice" == 1 ]]; then ui_preview_action; fi
-        return 0
-        ;;
+      1) installation_preview "$mode" "$name" "$domain" "$port"; return 0 ;;
     esac
   done
 }
@@ -96,7 +121,7 @@ new_installation() {
 show_requirements() {
   ui_screen 'SYSTEM REQUIREMENTS'
   printf '%-27s %s\n' 'Linux / CPU architecture' 'Not checked' \
-    'Docker Engine' 'Not checked' 'Docker Compose v2' 'Not checked' \
+    'Docker Engine' 'Not checked' 'Docker Compose v2' 'Not checked' 'Nginx (host)' 'Not checked' \
     'Memory / disk space' 'Not checked' 'Network / ports' 'Not checked' \
     'Permissions' 'Not checked'
   printf '\n%s\n\n' 'No host inspection has been performed.'
@@ -108,7 +133,7 @@ show_requirements() {
 show_diagnostics() {
   ui_screen 'DIAGNOSTICS'
   printf '%-25s %s\n' 'Docker connectivity' 'Not checked' \
-    'Instance discovery' 'Not checked' 'Frontend / API health' 'Not checked' \
+    'Instance discovery' 'Not checked' 'Host Nginx / vhost' 'Not checked' 'Frontend / API health' 'Not checked' \
     'Database readiness' 'Not checked' 'Installer logs' 'Not available in preview'
   printf '\n'
   local choice
@@ -124,7 +149,7 @@ instance_action() {
     'Configuration')
       printf '%-22s %s\n' 'Instance:' "$instance" 'Environment:' "$3" \
         'Runtime directory:' "/opt/fluidweb/$instance" 'Database:' 'PostgreSQL 18 (internal)' \
-        'Configuration:' 'Sample only; no secrets shown'
+        'Reverse proxy:' 'Nginx (host)' 'Configuration:' 'Sample only; no secrets shown'
       pause; return 0 ;;
     'Health check') show_diagnostics; return 0 ;;
     'Backup & restore')
@@ -144,7 +169,7 @@ instance_action() {
 manage_instance() {
   local instance="$1" environment="$2" choice
   local -a actions=('Start' 'Stop' 'Restart' 'View logs' 'Configuration' 'Health check' \
-    'Backup & restore' 'Update' 'Repair installation' 'Clean reinstall' 'Uninstall')
+    'Backup & restore' 'Update' 'Clean reinstall' 'Uninstall')
   local -a entries=()
   local i
   for i in "${!actions[@]}"; do entries+=("$((i+1))|${actions[i]}"); done

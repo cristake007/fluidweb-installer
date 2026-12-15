@@ -10,7 +10,7 @@
 
 ## M0.2 — Docker și acces
 
-- [ ] Serviciile frontend, core, db funcționează; demonstrarea transportului core și proxy-ului. PostgreSQL 18, rețea internă, un singur port publicat.
+- [ ] Serviciile frontend, core, db funcționează; demonstrarea transportului core și proxy-ului. PostgreSQL 18, rețea internă, port frontend publicat exclusiv pe loopback; Nginx pe host este punctul de acces public.
 - [ ] Verificări de liveness/readiness și traseu API prin frontend; fără acces public direct la PHP sau DB.
 
 ## M0.3 — Development
@@ -25,8 +25,8 @@
 
 ## M0.5 — Installer și lifecycle
 
-- [ ] install.sh și interfață Bash/ANSI; preflight, instalare Development completă, diagnostic și status.
-- [ ] Reparație/reluare, reinstalare curată confirmată, oprire/pornire și dezinstalare fără afectarea resurselor străine sau ștergerea surselor.
+- [ ] install.sh și interfață Bash/ANSI; preflight, instalare Development completă, diagnostic și status; domeniu solicitat, vhost Nginx validat și instalat fără afectarea altor configurații.
+- [ ] Reluare sigură după întrerupere, fără meniu separat de repair; reinstalare curată confirmată, oprire/pornire și dezinstalare fără afectarea resurselor străine sau ștergerea surselor.
 - [ ] Fără fixture-uri implicite, cont administrativ demonstrativ sau extensii instalate preventiv.
 
 ## M0.6 — Validare

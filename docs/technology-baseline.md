@@ -13,7 +13,7 @@
 | Autorizare | Access Engine (FluidWeb) | Politici administrate prin Role Manager, evaluare centralizată, aplicarea restricțiilor prin contracte validate |
 | Autentificare | Symfony Security | Contractele User Manager, sesiuni server-side în PostgreSQL, cookie protejat și CSRF; implementarea se validează separat |
 | API | HTTP/JSON, same-origin | Frontendul nu este autoritate pentru autorizare; contracte și versionare de aprobat |
-| Execuție | Docker Engine + Compose v2 | Development și Production; Nginx pentru frontendul compilat și proxy în Production |
+| Execuție | Docker Engine + Compose v2 | Development și Production; Nginx pe host ca reverse proxy pentru domeniul instanței, frontend pe loopback |
 | Installer | Bash, ANSI terminal nativ | Entry point comun install.sh; fără dependențe UI externe |
 | Teste | Instrumentele native PHP/Symfony, Angular și teste PostgreSQL, Docker/installer | Frameworkurile și versiunile exacte se aprobă la inițializare |
 | CI și versionare | Git, GitHub Actions | Harness adaptat de la zero, release-uri versionate, lockfiles |
