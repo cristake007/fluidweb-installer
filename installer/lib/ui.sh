@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
 # Native Bash/ANSI UI. All menus share one selector and semantic action IDs.
 UI_ALTERNATE=0
-ORANGE='\033[38;5;208m'
+UI_BOLD='\033[1m'
 
 ui_begin() {
   if [[ -t 0 && -t 1 && -n "${TERM:-}" && "${TERM}" != dumb && "${FLUIDWEB_PLAIN:-0}" != 1 ]]; then
     UI_ALTERNATE=1
     printf '\033[?1049h'
   else
-    RED='' GREEN='' YELLOW='' CYAN='' ORANGE='' NC=''
+    RED='' GREEN='' YELLOW='' CYAN='' UI_BOLD='' NC=''
   fi
   if [[ -n "${NO_COLOR+x}" ]]; then
-    RED='' GREEN='' YELLOW='' CYAN='' ORANGE='' NC=''
+    RED='' GREEN='' YELLOW='' CYAN='' UI_BOLD='' NC=''
   fi
 }
 
@@ -77,6 +77,19 @@ ui_read_key() {
   esac
 }
 
+# Format one row using the same palette color as informational messages.
+ui_menu_row() {
+  local _row_result="$1" _row_label="$2" _row_active="$3" _row_cols="$4"
+  if (( _row_cols > 4 && ${#_row_label} > _row_cols - 3 )); then
+    _row_label="${_row_label:0:_row_cols-3}"
+  fi
+  if (( _row_active )); then
+    printf -v "$_row_result" '%b%b> %s%b' "$YELLOW" "$UI_BOLD" "$_row_label" "$NC"
+  else
+    printf -v "$_row_result" '  %s' "$_row_label"
+  fi
+}
+
 # Contract: result variable, default action ID, then ID|label entries.
 # Every menu contains a back action (label Back, Cancel or Exit).
 menu_select() {
@@ -114,9 +127,10 @@ menu_select() {
     done
   fi
 
-  # Repaint from the bottom of the previous menu, even if the screen scrolled.
-  # stty is optional (normally provided by Linux coreutils), never a prerequisite.
-  local _rows=24 _cols=80 _size _start=0 _end _visible _drawn=0 _shown
+  # Render once, then update only changed rows. A single buffered printf
+  # avoids the clear-and-redraw flash. The cursor stays below the menu.
+  local _rows=24 _cols=80 _size _start=0 _visible _old_index _old_start
+  local _frame='' _line _offset _active
   if command -v stty >/dev/null 2>&1; then
     _size="$(stty size 2>/dev/null || true)"
     if [[ "$_size" =~ ^([0-9]+)[[:space:]]+([0-9]+)$ ]]; then
@@ -126,28 +140,56 @@ menu_select() {
   fi
   _visible=$(( _rows > 4 ? _rows - 3 : 1 ))
   (( _visible > _count )) && _visible=$_count
+  if (( _index >= _visible )); then _start=$(( _index - _visible + 1 )); fi
+
+  for ((_i=_start; _i<_start+_visible; _i++)); do
+    _active=$(( _i == _index ))
+    ui_menu_row _line "${_labels[_i]}" "$_active" "$_cols"
+    printf -v _frame '%s%s\n' "$_frame" "$_line"
+  done
+  printf '\033[?25l%s' "$_frame"
+
   while true; do
-    if (( _drawn )); then printf '\033[%dA\r\033[J' "$_drawn"; fi
-    if (( _index < _start )); then _start=$_index; fi
-    if (( _index >= _start + _visible )); then _start=$(( _index - _visible + 1 )); fi
-    _end=$(( _start + _visible ))
-    for ((_i=_start; _i<_end; _i++)); do
-      _shown="${_labels[_i]}"
-      if (( _cols > 4 && ${#_shown} > _cols - 3 )); then _shown="${_shown:0:_cols-3}"; fi
-      if (( _i == _index )); then
-        printf '%b> %s%b\n' "$ORANGE" "$_shown" "$NC"
-      else
-        printf '  %s\n' "$_shown"
-      fi
-    done
-    _drawn=$_visible
-    _key="$(ui_read_key)" || return 1
+    if ! _key="$(ui_read_key)"; then
+      printf '\033[?25h'
+      return 1
+    fi
+    _old_index=$_index
+    _old_start=$_start
     case "$_key" in
       up) if (( _index > 0 )); then _index=$(( _index - 1 )); fi ;;
       down) if (( _index < _count - 1 )); then _index=$(( _index + 1 )); fi ;;
-      enter) printf -v "$_result" '%s' "${_ids[_index]}"; return 0 ;;
-      back) printf -v "$_result" '%s' "${_ids[_back]}"; return 0 ;;
+      enter)
+        printf '\033[?25h'
+        printf -v "$_result" '%s' "${_ids[_index]}"
+        return 0 ;;
+      back)
+        printf '\033[?25h'
+        printf -v "$_result" '%s' "${_ids[_back]}"
+        return 0 ;;
     esac
+    # Ignore unrelated keys and attempts to move past either boundary.
+    (( _index != _old_index )) || continue
+    if (( _index < _start )); then _start=$_index; fi
+    if (( _index >= _start + _visible )); then _start=$(( _index - _visible + 1 )); fi
+
+    _frame=''
+    for ((_i=_start; _i<_start+_visible; _i++)); do
+      if (( _start == _old_start && _i != _old_index && _i != _index )); then
+        continue
+      fi
+      _active=$(( _i == _index ))
+      ui_menu_row _line "${_labels[_i]}" "$_active" "$_cols"
+      _offset=$(( _visible - (_i - _start) ))
+      if (( _start != _old_start )); then
+        # A small terminal may need a new viewport. Clear each changed row,
+        # not the whole menu, because labels can have different lengths.
+        printf -v _frame '%s\033[%dA\r\033[2K%s\033[%dB\r' "$_frame" "$_offset" "$_line" "$_offset"
+      else
+        printf -v _frame '%s\033[%dA\r%s\033[%dB\r' "$_frame" "$_offset" "$_line" "$_offset"
+      fi
+    done
+    printf '%s' "$_frame"
   done
 }
 

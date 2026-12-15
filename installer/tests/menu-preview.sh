@@ -65,14 +65,28 @@ selector_output() (
 )
 out="$(printf '\033[A\n' | selector_output)"
 assert_contains "$out" 'SELECTED:first'
-assert_contains "$out" 
-\033[38;5;208m> First option'
+printf -v expected_color '%b%b%s' "$YELLOW" "$UI_BOLD" '> First option'
+assert_contains "$out" "$expected_color"
 assert_absent "$out" 'Up/Down: Navigate'
 out="$(printf '\033[B\033[B\033[B\n' | selector_output)"
 assert_contains "$out" 'SELECTED:back'
 out="$(printf '\033[B\033[A\033[A\n' | selector_output)"
 assert_contains "$out" 'SELECTED:first'
 out="$(printf '\033[B\n' | selector_output)"
+assert_contains "$out" 'SELECTED:second'
+# A blocked move or unrelated key must produce no additional redraw.
+initial="$(printf '\n' | selector_output)"
+blocked="$(printf '\033[A1\n' | selector_output)"
+[[ "$initial" == "$blocked" ]]
+at_end="$(printf '\033[B\033[B\n' | selector_output)"
+past_end="$(printf '\033[B\033[B\033[B1\n' | selector_output)"
+[[ "$at_end" == "$past_end" ]]
+# A normal selection change updates two rows, never clears the menu.
+out="$(printf '\033[B\n' | selector_output)"
+printf -v clear_menu '\033[J'
+printf -v clear_line '\033[2K'
+assert_absent "$out" "$clear_menu"
+assert_absent "$out" "$clear_line"
 assert_contains "$out" 'SELECTED:second'
 out="$(ui_screen 'New Installation / Environment')"
 assert_contains "$out" 'FluidWeb Platform Manager'
