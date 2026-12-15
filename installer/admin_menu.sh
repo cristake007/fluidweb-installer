@@ -1,169 +1,194 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-# Child actions use this marker to distinguish supported menu execution from
-# accidental direct invocation. It is a workflow guard, not a security token.
-export ADMIN_KIT_MENU_SESSION=1
-
+# Interface prototype: deliberately no Docker, sudo, package or filesystem actions.
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck disable=SC1091
-source "$SCRIPT_DIR/scripts/bootstrap.sh"
-require "lib/log.sh"
-require "lib/ui.sh"
-require "lib/core.sh"
-trap err_trap ERR
+source "$SCRIPT_DIR/lib/log.sh"
+source "$SCRIPT_DIR/lib/ui.sh"
+source "$SCRIPT_DIR/lib/platform_ui.sh"
 
-run_action() {
-  local script_path="$1"
-  local header="$2"
-  local fail_msg="$3"
-  local rc=0
-
-  safe_clear
-  display_header "$header"
-  run "$SCRIPT_DIR/$script_path" || rc=$?
-  if [[ "${MENU_BACK_EXIT_CODE:-}" =~ ^[0-9]+$ ]] && [[ "$rc" -eq "$MENU_BACK_EXIT_CODE" ]]; then
-    return 0
-  fi
-  if [[ "$rc" -ne 0 ]]; then
-    echo_error "$fail_msg"
-  fi
-  pause
+usage() {
+  printf '%s\n' 'Usage: bash install.sh [--plain|--help]' \
+    'Interactive UI preview. All installation data is illustrative.'
 }
 
-render_submenu() {
-  local title="$1"
-  shift
-  local -a entries=("$@")
+case "${1:-}" in
+  '') ;;
+  --plain) export FLUIDWEB_PLAIN=1 ;;
+  --help|-h) usage; exit 0 ;;
+  *) usage >&2; exit 2 ;;
+esac
+(( $# <= 1 )) || { usage >&2; exit 2; }
 
+trap ui_end EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
+ui_begin
+
+new_installation() {
+  local mode name directory port url default_port default_url choice
+  ui_screen 'NEW INSTALLATION / Environment'
+  printf '%s\n\n' 'Select the environment to configure.'
+  menu_select mode 'Enter your choice' '' \
+    '1|Development - editable sources, automatic reload' \
+    '2|Production - versioned release' '0|Back' || return 0
+  case "$mode" in
+    0) return 0 ;;
+    1) mode=Development; name=fluidweb-dev; default_port=8080 ;;
+    2) mode=Production; name=fluidweb-prod; default_port=443 ;;
+  esac
+  directory="/opt/fluidweb/$name"
+  port="$default_port"
+  if [[ "$mode" == Development ]]; then
+    default_url="http://localhost:$port"
+  else
+    default_url='https://fluidweb.example'
+  fi
+  url="$default_url"
   while true; do
-    local choice key label script header fail_msg
-
-    safe_clear
-    display_header "$title"
-
-    for entry in "${entries[@]}"; do
-      IFS='|' read -r key label _ <<< "$entry"
-      echo_note "$key) $label"
-    done
-
-    echo_note ""
-    echo_note "0) Return to Main Menu"
-    echo -ne "\n${YELLOW}Enter your choice:${NC} "
-    if ! read -r choice; then
-      echo_info "Input closed. Returning to main menu."
-      return
-    fi
-
-    if [[ "$choice" == "0" ]]; then
-      return
-    fi
-
-    local matched=0
-    for entry in "${entries[@]}"; do
-      IFS='|' read -r key label script header fail_msg <<< "$entry"
-      if [[ "$choice" == "$key" ]]; then
-        matched=1
-        run_action "$script" "$header" "$fail_msg"
-        break
-      fi
-    done
-
-    if [[ "$matched" -eq 0 ]]; then
-      echo_error "Invalid option. Please try again."
+    ui_screen "NEW INSTALLATION / $mode / Configuration"
+    printf '%s\n\n' 'Press Enter to accept a default; enter 0 in any field to go back.'
+    ui_field name 'Instance name' "$name" || return 0
+    if [[ ! "$name" =~ ^[a-z][a-z0-9_-]{1,62}$ ]]; then
+      echo_error 'Use 2-63 lowercase letters, digits, hyphens or underscores; start with a letter.'
+      name=fluidweb-dev
+      [[ "$mode" == Production ]] && name=fluidweb-prod
       pause
+      continue
     fi
+    ui_field directory 'Runtime directory' "/opt/fluidweb/$name" || return 0
+    ui_field port 'Published frontend port' "$port" || return 0
+    if [[ ! "$port" =~ ^[0-9]{1,5}$ ]] || (( 10#$port < 1 || 10#$port > 65535 )); then
+      echo_error 'Enter a port between 1 and 65535.'
+      port="$default_port"
+      pause
+      continue
+    fi
+    if [[ "$mode" == Development ]]; then
+      url="http://localhost:$port"
+    else
+      url="$default_url"
+    fi
+    ui_field url 'Application URL' "$url" || return 0
+    ui_screen "NEW INSTALLATION / $mode / Review"
+    printf '%-20s %s\n' 'Environment:' "$mode" 'Instance:' "$name" \
+      'Runtime directory:' "$directory" 'Frontend port:' "$port" \
+      'Application URL:' "$url" 'Database:' 'PostgreSQL 18 (internal)' \
+      'Core:' 'PHP / Symfony' 'Frontend:' 'Angular / NG-ZORRO'
+    printf '\n%s\n\n' 'Configuration is not persisted in the preview.'
+    menu_select choice 'Enter your choice' '' \
+      '1|Preview installation confirmation' '2|Edit configuration' '0|Back' || return 0
+    case "$choice" in
+      0) return 0 ;;
+      2) continue ;;
+      1)
+        ui_screen 'INSTALLATION / Confirmation'
+        printf 'Install %s (%s)?\n\n' "$name" "$mode"
+        menu_select choice 'Enter your choice' '0' '1|Confirm (preview only)' '0|Cancel' || return 0
+        if [[ "$choice" == 1 ]]; then ui_preview_action; fi
+        return 0
+        ;;
+    esac
   done
 }
 
-system_screen() {
-  render_submenu "SYSTEM" \
-    "1|System update and upgrade|scripts/system/update_system.sh|Update system|System update/upgrade failed." \
-    "2|Create user with sudo privileges|scripts/system/create_user.sh|Create sudo user|User creation failed." \
-    "3|Set timezone|scripts/system/set_timezone.sh|Set timezone|Setting timezone failed." \
-    "4|Set hostname|scripts/system/set_hostname.sh|Set hostname|Setting hostname failed." \
-    "5|Install common packages|scripts/system/common_packages.sh|Install common packages|Installing common packages failed."
+show_requirements() {
+  ui_screen 'SYSTEM REQUIREMENTS'
+  printf '%-27s %s\n' 'Linux / CPU architecture' 'Not checked' \
+    'Docker Engine' 'Not checked' 'Docker Compose v2' 'Not checked' \
+    'Memory / disk space' 'Not checked' 'Network / ports' 'Not checked' \
+    'Permissions' 'Not checked'
+  printf '\n%s\n\n' 'No host inspection has been performed.'
+  local choice
+  menu_select choice 'Enter your choice' '0' '1|Preview preflight check' '0|Back' || return 0
+  if [[ "$choice" == 1 ]]; then ui_preview_action; fi
 }
 
-webserver_screen() {
-  render_submenu "WEBSERVER" \
-    "1|Install Apache2|scripts/webserver/apache2.sh|Install Apache2|Apache2 setup failed." \
-    "2|Install Nginx|scripts/webserver/nginx.sh|Install Nginx|Nginx install failed." \
-    "3|Install Certbot (Let's Encrypt)|scripts/webserver/certbot.sh|Install Certbot|Certbot install failed."
+show_diagnostics() {
+  ui_screen 'DIAGNOSTICS'
+  printf '%-25s %s\n' 'Docker connectivity' 'Not checked' \
+    'Instance discovery' 'Not checked' 'Frontend / API health' 'Not checked' \
+    'Database readiness' 'Not checked' 'Installer logs' 'Not available in preview'
+  printf '\n'
+  local choice
+  menu_select choice 'Enter your choice' '0' '1|Preview diagnostic run' '0|Back' || return 0
+  if [[ "$choice" == 1 ]]; then ui_preview_action; fi
 }
 
-databases_screen() {
-  render_submenu "DATABASES" \
-    "1|Install MariaDB|scripts/databases/install_mariadb.sh|Install MariaDB|MariaDB setup failed." \
-    "2|Install MySQL|scripts/databases/install_mysql.sh|Install MySQL|MySQL install failed." \
-    "3|Install PostgreSQL|scripts/databases/install_postgresql.sh|Install PostgreSQL|PostgreSQL install failed."
-}
-
-security_screen() {
-  render_submenu "SECURITY" \
-    "1|Disable root SSH login|scripts/security/ssh_disable_root.sh|Disable root SSH login|SSH root login config failed." \
-    "2|Install fail2ban|scripts/security/install_fail2ban.sh|Install Fail2Ban|Fail2ban install failed." \
-    "3|Install UFW|scripts/security/install_ufw.sh|Install UFW|UFW install failed."
-}
-
-developer_screen() {
-  render_submenu "DEVELOPER TOOLS" \
-    "1|Install Extrepo (external apt repositories)|scripts/developer/install_extrepo.sh|Install Extrepo|Extrepo install failed." \
-    "2|Install PHP and common extensions|scripts/developer/install_php.sh|Install PHP and extensions|PHP install failed." \
-    "3|Install Composer|scripts/developer/install_composer.sh|Install Composer|Composer install failed." \
-    "4|Install Node.js and npm|scripts/developer/install_nodejs.sh|Install Node.js and npm|Node.js install failed." \
-    "5|Install Symfony CLI|scripts/developer/install_symfony.sh|Install Symfony CLI|Symfony install failed." \
-    "6|Install Docker CE|scripts/developer/install_docker.sh|Install Docker CE|Docker install failed." \
-    "7|Install RabbitMQ|scripts/developer/install_rabbitmq.sh|Install RabbitMQ|RabbitMQ install failed." \
-    "8|Install Valkey|scripts/developer/install_valkey.sh|Install Valkey|Valkey install failed." \
-    "9|Install Python 3 (python3/pip/venv)|scripts/developer/install_python.sh|Install Python 3|Python install failed." \
-    "10|Manage environment file (.env)|scripts/helper/env_manager.sh|Environment manager|.env manager failed."
-}
-
-custom_screen() {
-  render_submenu "CUSTOM SCRIPTS" \
-    "1|Quick install ILIAS LMS|scripts/custom/ilias.sh|Quick install ILIAS LMS|ILIAS install failed." \
-    "2|Install Apache+PHP required packages|scripts/custom/apache_php_required_packages.sh|Apache+PHP required packages|Apache/PHP requirements failed." \
-    "3|Create ILIAS directories|scripts/custom/create_directories.sh|Create ILIAS directories|Directory creation failed." \
-    "4|Install ILIAS system required packages|scripts/custom/system_required_packages.sh|System required packages|System package install failed."
-}
-
-backups_screen() {
-  safe_clear
-  display_header "BACKUPS"
-  echo_note "Backup functionality is under development."
-  pause
-}
-
-while true; do
-  safe_clear
-  display_header "SYSTEM ADMINISTRATION MENU"
-  echo_note "1) SYSTEM"
-  echo_note "2) WEBSERVER PACKAGES (APACHE/NGINX)"
-  echo_note "3) DATABASE SERVERS (MYSQL/MARIADB/POSTGRESQL)"
-  echo_note "4) SERVER HARDENING"
-  echo_note "5) BACKUPS"
-  echo_note "6) DEVELOPER TOOLS"
-  echo_note "7) CUSTOM SCRIPTS"
-  echo_note ""
-  echo_note "------------------------------------------------"
-  echo_note "0) EXIT"
-  echo -ne "\n${YELLOW}Enter your choice:${NC} "
-
-  if ! read -r main_choice; then
-    echo_info "Input closed. Exiting."
-    exit 0
-  fi
-
-  case "$main_choice" in
-    1) system_screen ;;
-    2) webserver_screen ;;
-    3) databases_screen ;;
-    4) security_screen ;;
-    5) backups_screen ;;
-    6) developer_screen ;;
-    7) custom_screen ;;
-    0) safe_clear; echo_success "Thank you for using the System Administration Menu."; exit 0 ;;
-    *) echo_error "Invalid option. Please try again."; pause ;;
+instance_action() {
+  local action="$1" instance="$2" choice
+  ui_screen "MANAGE / $instance / $action"
+  case "$action" in
+    'View logs') echo_note 'No real logs are available in the preview.'; pause; return 0 ;;
+    'Configuration')
+      printf '%-22s %s\n' 'Instance:' "$instance" 'Environment:' "$3" \
+        'Runtime directory:' "/opt/fluidweb/$instance" 'Database:' 'PostgreSQL 18 (internal)' \
+        'Configuration:' 'Sample only; no secrets shown'
+      pause; return 0 ;;
+    'Health check') show_diagnostics; return 0 ;;
+    'Backup & restore')
+      menu_select choice 'Enter your choice' '0' \
+        '1|Create backup (preview)' '2|Restore backup (preview)' '0|Back' || return 0
+      if [[ "$choice" != 0 ]]; then ui_preview_action; fi
+      return 0 ;;
+    'Clean reinstall'|'Uninstall')
+      echo_info 'Future destructive operations will require explicit instance identification and confirmation.'
+      ;;
   esac
-done
+  printf 'Selected operation: %s\nInstance: %s (sample)\n\n' "$action" "$instance"
+  menu_select choice 'Enter your choice' '0' '1|Confirm (preview only)' '0|Cancel' || return 0
+  if [[ "$choice" == 1 ]]; then ui_preview_action; fi
+}
+
+manage_instance() {
+  local instance="$1" environment="$2" choice
+  local -a actions=('Start' 'Stop' 'Restart' 'View logs' 'Configuration' 'Health check' \
+    'Backup & restore' 'Update' 'Repair installation' 'Clean reinstall' 'Uninstall')
+  local -a entries=()
+  local i
+  for i in "${!actions[@]}"; do entries+=("$((i+1))|${actions[i]}"); done
+  entries+=('0|Back')
+  while true; do
+    ui_screen 'MANAGE FLUIDWEB'
+    printf '%-18s %s\n' 'Instance:' "$instance (sample)" 'Environment:' "$environment" \
+      'Status:' 'Not checked - preview only'
+    printf '\n'
+    menu_select choice 'Enter your choice' '' "${entries[@]}" || return 0
+    [[ "$choice" == 0 ]] && return 0
+    instance_action "${actions[choice-1]}" "$instance" "$environment"
+  done
+}
+
+manage_installations() {
+  local choice
+  while true; do
+    ui_screen 'MANAGE INSTALLATIONS'
+    printf '%s\n\n' 'Example instances for testing navigation. No real instances were discovered.'
+    menu_select choice 'Enter your choice' '' '1|fluidweb-dev (Development - sample)' \
+      '2|fluidweb-prod (Production - sample)' '0|Back' || return 0
+    case "$choice" in
+      1) manage_instance fluidweb-dev Development ;;
+      2) manage_instance fluidweb-prod Production ;;
+      0) return 0 ;;
+    esac
+  done
+}
+
+main() {
+  local choice
+  while true; do
+    ui_screen 'MAIN MENU'
+    menu_select choice 'Enter your choice' '' \
+      '1|New installation' '2|Manage installations' \
+      '3|System requirements' '4|Diagnostics' '0|Exit' || return 0
+    case "$choice" in
+      1) new_installation ;;
+      2) manage_installations ;;
+      3) show_requirements ;;
+      4) show_diagnostics ;;
+      0) return 0 ;;
+    esac
+  done
+}
+main
