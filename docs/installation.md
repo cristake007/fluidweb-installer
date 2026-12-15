@@ -47,7 +47,7 @@ Alegerea runtime-ului core trebuie să permită efectiv proxy-ul HTTP din Develo
 
 ## Experiența installerului
 
-Interfață terminal Bash/ANSI nativă, meniu numeric, ecran stabil pe terminale interactive, fallback text și NO_COLOR. Fără whiptail, dialog, tput sau biblioteci UI externe. Separăm prezentarea de operațiunile lifecycle. Progresul reflectă etape reale, nu procente inventate. Outputul detaliat merge în jurnal; erorile afișează diagnostice utile și locația jurnalului. Fără secrete în output.
+Interfață terminal Bash/ANSI nativă, selector unic cu săgeți sus/jos, Enter pentru selectare și Esc pentru revenire/ieșire, ecran stabil pe terminale interactive, fallback text prin numele acțiunii (fără meniuri numerice) și NO_COLOR. Câmpurile text folosesc Enter și :back. Fără whiptail, dialog, tput sau biblioteci UI externe. Separăm prezentarea de operațiunile lifecycle. Progresul reflectă etape reale, nu procente inventate. Outputul detaliat merge în jurnal; erorile afișează diagnostice utile și locația jurnalului. Fără secrete în output.
 
 Meniul trebuie să permită instalare nouă, selectarea instanței existente, verificare/status, pornire, oprire, restart, loguri, reinstalare și dezinstalare. Nu există acțiune separată Repair installation. Backup/restore și upgrade sunt obligatorii înainte de disponibilitatea Production; contractele lor se definitivează separat.
 

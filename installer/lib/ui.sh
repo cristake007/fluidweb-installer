@@ -1,206 +1,161 @@
 #!/usr/bin/env bash
+# Native Bash/ANSI UI. All menus share one selector and semantic action IDs.
+UI_ALTERNATE=0
 
-[[ -n "${__LIB_UI_SH:-}" ]] && return 0
-__LIB_UI_SH=1
-
-: "${MENU_BACK_EXIT_CODE:=200}"
-export MENU_BACK_EXIT_CODE
-
-ui_term_width() {
-  local width="${COLUMNS:-}"
-  if [[ -z "$width" || ! "$width" =~ ^[0-9]+$ || "$width" -lt 20 ]]; then
-    if command -v tput >/dev/null 2>&1; then
-      width="$(tput cols 2>/dev/null || true)"
-    fi
+ui_begin() {
+  if [[ -t 0 && -t 1 && -n "${TERM:-}" && "${TERM}" != dumb && "${FLUIDWEB_PLAIN:-0}" != 1 ]]; then
+    UI_ALTERNATE=1
+    printf '\033[?1049h'
+  else
+    RED='' GREEN='' YELLOW='' CYAN='' NC=''
   fi
-  if [[ -z "$width" || ! "$width" =~ ^[0-9]+$ || "$width" -lt 20 ]]; then
-    width=80
+  if [[ -n "${NO_COLOR+x}" ]]; then
+    RED='' GREEN='' YELLOW='' CYAN='' NC=''
   fi
-  printf '%s\n' "$width"
 }
 
-safe_clear() {
-  # Clearing is cosmetic. Never let a missing TERM, a non-interactive output,
-  # or a minimal installation prevent the menu from starting.
-  [[ -t 1 ]] || return 0
-  [[ -n "${TERM:-}" && "${TERM}" != "dumb" ]] || return 0
-  command -v clear >/dev/null 2>&1 || return 0
-  clear 2>/dev/null || true
+ui_end() {
+  if (( UI_ALTERNATE )); then
+    printf '\033[0m\033[?25h\033[?1049l'
+  fi
 }
 
-safe_cmd_output() {
-  local fallback="$1"
-  shift
-  local out
-  out="$("$@" 2>/dev/null || true)"
-  [[ -n "$out" ]] && printf '%s\n' "$out" || printf '%s\n' "$fallback"
+ui_screen() {
+  local section="$1"
+  if (( UI_ALTERNATE )); then
+    printf '\033[2J\033[H'
+  fi
+  printf '\n%b%s%b\n' "$CYAN" '============================================================' "$NC"
+  printf '%b%s%b\n' "$GREEN" '             FluidWeb Platform Manager' "$NC"
+  printf '%s\n' '             Installation & Administration'
+  printf '%b%s%b\n\n' "$CYAN" '============================================================' "$NC"
+  echo_info 'UI PREVIEW | Sample data only | No system changes'
+  printf '\n%s\n' "$section"
+  printf '%s\n\n' '------------------------------------------------------------'
 }
 
 pause() {
-  echo_info "Press Enter to continue..."
-  if [[ ! -t 0 ]]; then
-    return 0
-  fi
-  read -r || true
-}
-
-menu_choice_prompt() {
-  local prompt="${1:-Enter your choice}"
-  local default_choice="${2:-}"
-
-  if [[ -n "$default_choice" ]]; then
-    printf "\n%b%s [%s]:%b " "$YELLOW" "$prompt" "$default_choice" "$NC"
-  else
-    printf "\n%b%s:%b " "$YELLOW" "$prompt" "$NC"
+  echo_info 'Press Enter to continue...'
+  if [[ -t 0 ]]; then
+    IFS= read -r || true
   fi
 }
 
-menu_select() {
-  local __resultvar="$1"
-  local prompt="${2:-Enter your choice}"
-  local default_choice="${3:-}"
-  shift 3
-
-  local selected entry key label
-  while true; do
-    for entry in "$@"; do
-      IFS='|' read -r key label <<< "$entry"
-      echo_note "$key) $label"
-    done
-
-    menu_choice_prompt "$prompt" "$default_choice"
-    if ! read -r selected; then
-      return 1
-    fi
-
-    [[ -z "$selected" && -n "$default_choice" ]] && selected="$default_choice"
-
-    for entry in "$@"; do
-      IFS='|' read -r key label <<< "$entry"
-      if [[ "$selected" == "$key" ]]; then
-        printf -v "$__resultvar" '%s' "$selected"
-        return 0
+# Read one key without permanently changing the terminal mode.
+# ESC alone is Back; CSI/SS3 Up and Down are supported across common terminals.
+ui_read_key() {
+  local _key='' _prefix='' _suffix=''
+  IFS= read -rsn1 _key || return 1
+  case "$_key" in
+    '') printf '%s' enter ;;
+    $'\e')
+      if ! IFS= read -rsn1 -t 0.20 _prefix; then
+        printf '%s' back
+      elif [[ "$_prefix" == '[' || "$_prefix" == O ]]; then
+        if IFS= read -rsn1 -t 0.20 _suffix; then
+          case "$_suffix" in
+            A) printf '%s' up ;;
+            B) printf '%s' down ;;
+            *) printf '%s' ignore ;;
+          esac
+        else
+          printf '%s' ignore
+        fi
+      else
+        printf '%s' ignore
       fi
-    done
-
-    echo_error "Invalid option. Please try again."
-  done
-}
-
-return_to_previous_menu() {
-  echo_info "Returning to previous menu."
-  exit "$MENU_BACK_EXIT_CODE"
-}
-
-confirm() {
-  local prompt="${1:-Proceed?}"
-  local ans
-
-  if [[ ! -t 0 ]]; then
-    return 1
-  fi
-
-  printf "%s (Y/n): " "$prompt"
-  if ! read -r ans; then
-    return 1
-  fi
-  [[ -z "$ans" || "$ans" =~ ^[Yy]$ ]]
-}
-
-confirm_or_back() {
-  local prompt="${1:-Proceed?}"
-  local ans
-
-  if [[ ! -t 0 ]]; then
-    return 1
-  fi
-
-  while true; do
-    printf "%s\n" "$prompt"
-    echo
-    if ! menu_select ans "Enter your choice" "Y" \
-      "Y|Yes" \
-      "n|No" \
-      "0|Back"; then
-      return 1
-    fi
-
-    case "$ans" in
-      ""|[Yy]) return 0 ;;
-      [Nn]) return 1 ;;
-      0|[Qq]) return 2 ;;
-      *) echo_error "Please enter Y, n, or 0." ;;
-    esac
-  done
-}
-
-menu_confirm() {
-  local prompt="${1:-Proceed?}"
-  local cancel_msg="${2:-Cancelled.}"
-  local rc=0
-
-  confirm_or_back "$prompt" || rc=$?
-
-  case "$rc" in
-    0) return 0 ;;
-    1)
-      echo_info "$cancel_msg"
-      exit 0
       ;;
-    2)
-      return_to_previous_menu
-      ;;
-    *)
-      return "$rc"
-      ;;
+    *) printf '%s' ignore ;;
   esac
 }
 
-confirm_skip() {
-  local prompt="${1:-Proceed?}"
-  local ans
+# Contract: result variable, default action ID, then ID|label entries.
+# Every menu contains a back action (label Back, Cancel or Exit).
+menu_select() {
+  local _result="$1" _default="$2"
+  shift 2
+  local -a _ids=() _labels=()
+  local _entry _id _label _index=0 _back=-1 _i _key _answer
+  for _entry in "$@"; do
+    IFS='|' read -r _id _label <<< "$_entry"
+    _ids+=("$_id")
+    _labels+=("$_label")
+    _i=$((${#_ids[@]} - 1))
+    [[ "$_id" != "$_default" ]] || _index=$_i
+    [[ "$_id" != back ]] || _back=$_i
+  done
+  local _count=${#_ids[@]}
+  (( _count > 0 && _back >= 0 )) || return 2
 
-  if [[ ! -t 0 ]]; then
-    return 1
+  if (( ! UI_ALTERNATE )); then
+    # Plain/redirected mode is the same selector contract, not a second numeric menu.
+    while true; do
+      for _i in "${!_ids[@]}"; do
+        printf '  %-13s %s\n' "${_ids[_i]}" "${_labels[_i]}"
+      done
+      printf '\nSelect action [%s]: ' "${_ids[_index]}"
+      IFS= read -r _answer || return 1
+      _answer="${_answer:-${_ids[_index]}}"
+      for _i in "${!_ids[@]}"; do
+        if [[ "$_answer" == "${_ids[_i]}" || "$_answer" == "${_labels[_i]}" ]]; then
+          printf -v "$_result" '%s' "${_ids[_i]}"
+          return 0
+        fi
+      done
+      echo_error 'Invalid action. Enter an action name.'
+    done
   fi
 
-  while true; do
-    printf "%s (y=yes / n=no / s=skip): " "$prompt"
-    if ! read -r ans; then
-      return 1
+  # Repaint from the bottom of the previous menu, even if the screen scrolled.
+  # stty is optional (normally provided by Linux coreutils), never a prerequisite.
+  local _rows=24 _cols=80 _size _start=0 _end _visible _drawn=0 _shown
+  if command -v stty >/dev/null 2>&1; then
+    _size="$(stty size 2>/dev/null || true)"
+    if [[ "$_size" =~ ^([0-9]+)[[:space:]]+([0-9]+)$ ]]; then
+      (( BASH_REMATCH[1] > 0 )) && _rows=${BASH_REMATCH[1]}
+      (( BASH_REMATCH[2] > 0 )) && _cols=${BASH_REMATCH[2]}
     fi
-
-    case "$ans" in
-      [Yy]) return 0 ;;
-      [Nn]) return 1 ;;
-      [Ss]) return 2 ;;
-      *) echo_error "Please enter y, n, or s." ;;
+  fi
+  _visible=$(( _rows > 4 ? _rows - 3 : 1 ))
+  (( _visible > _count )) && _visible=$_count
+  while true; do
+    if (( _drawn )); then printf '\033[%dA\r\033[J' "$_drawn"; fi
+    if (( _index < _start )); then _start=$_index; fi
+    if (( _index >= _start + _visible )); then _start=$(( _index - _visible + 1 )); fi
+    _end=$(( _start + _visible ))
+    for ((_i=_start; _i<_end; _i++)); do
+      _shown="${_labels[_i]}"
+      if (( _cols > 4 && ${#_shown} > _cols - 3 )); then _shown="${_shown:0:_cols-3}"; fi
+      if (( _i == _index )); then
+        printf '%b> %s%b\n' "$GREEN" "$_shown" "$NC"
+      else
+        printf '  %s\n' "$_shown"
+      fi
+    done
+    _shown='Up/Down: Navigate   Enter: Select   Esc: Back'
+    if (( _cols > 2 && ${#_shown} >= _cols )); then _shown='Up/Down Enter Esc'; fi
+    printf '%b%s%b\n' "$YELLOW" "$_shown" "$NC"
+    _drawn=$(( _visible + 1 ))
+    _key="$(ui_read_key)" || return 1
+    case "$_key" in
+      up) _index=$(( (_index + _count - 1) % _count )) ;;
+      down) _index=$(( (_index + 1) % _count )) ;;
+      enter) printf -v "$_result" '%s' "${_ids[_index]}"; return 0 ;;
+      back) printf -v "$_result" '%s' "${_ids[_back]}"; return 0 ;;
     esac
   done
 }
 
-display_header() {
-  local text="$1"
-  local width padding hostname_val kernel_val uptime_val last_boot cpu_model cpu_cores
-  width="$(ui_term_width)"
-  padding=$(( (width - ${#text}) / 2 ))
-  (( padding < 0 )) && padding=0
+ui_field() {
+  local result="$1" label="$2" default="$3" answer
+  printf '%b%s [%s]:%b ' "$YELLOW" "$label" "$default" "$NC"
+  IFS= read -r answer || return 1
+  [[ "$answer" != :back ]] || return 1
+  printf -v "$result" '%s' "${answer:-$default}"
+}
 
-  hostname_val="$(safe_cmd_output "unknown" hostname)"
-  kernel_val="$(safe_cmd_output "unknown" uname -r)"
-  uptime_val="$(safe_cmd_output "unavailable" uptime -p)"
-  last_boot="$(who -b 2>/dev/null | awk '{print $3,$4}' || true)"
-  [[ -n "$last_boot" ]] || last_boot="unavailable"
-  cpu_model="$(lscpu 2>/dev/null | awk -F: '/Model name/ {sub(/^[[:space:]]+/, "", $2); print $2; exit}' || true)"
-  [[ -n "$cpu_model" ]] || cpu_model="unavailable"
-  cpu_cores="$(safe_cmd_output "unknown" nproc)"
-
-  printf "\n%${padding}s${GREEN}%s${NC}%${padding}s\n\n" "" "$text" ""
-  echo_info "Hostname: ${hostname_val}"
-  echo_info "Kernel: ${kernel_val}"
-  echo_info "Uptime: ${uptime_val}"
-  echo_info "Last Boot: ${last_boot}"
-  echo_info "CPU Model: ${cpu_model}"
-  echo_info "CPU Cores: ${cpu_cores}"
-  printf "%${width}s\n" | tr ' ' '-'
+ui_preview_action() {
+  echo_info 'Preview only: this operation is not implemented.'
+  printf '%s\n' 'No commands were run and no changes were saved.'
+  pause
 }

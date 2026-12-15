@@ -6,11 +6,11 @@ Run from the repository root:
 bash install.sh
 ```
 
-Plain text mode: `bash install.sh --plain`. Set NO_COLOR to disable colors. The interactive interface uses native ANSI terminal sequences and restores the terminal on exit.
+Use Up/Down to highlight an option, Enter to select, and Esc to go back (or exit from the main menu). Forms use Enter to accept a value and :back to return. Plain text mode: `bash install.sh --plain`; enter an action name instead of a number. This also applies automatically without a compatible terminal. Set NO_COLOR to disable colors. The interactive interface uses native ANSI terminal sequences and restores the terminal on exit.
 
 This is an interface prototype, not an installer. All instances, configuration values and statuses are illustrative. No discovery, Docker, sudo, package installation, configuration writes or lifecycle operations are executed. Confirmation screens deliberately do not execute actions.
 
-The original Admin Kit libraries and action scripts remain imported for later review. The preview sources only the existing log/menu helpers and the new platform UI. Legacy action scripts are not connected to the menu. Do not execute them directly as FluidWeb operations.
+The active installer uses a single Bash/ANSI UI library and the original color/message helpers. Disconnected Admin Kit actions and their libraries were removed from the working tree; the original import remains available in Git history (adcc9f1) and the admin-kit repository.
 
 Run the preview navigation tests with `bash installer/tests/menu-preview.sh`. The functional contract remains [installation.md](../docs/installation.md).
 
