@@ -8,7 +8,7 @@ bash install.sh
 
 Use Up/Down to highlight an option in bold using the same terminal color as informational messages, Enter to select, and Esc to go back (or exit from the main menu). Selection stops at the first and last options. The menu updates only changed rows, with no redraw on ignored keys or blocked moves. The header subtitle follows the current screen; no navigation legend is printed. Forms use Enter to accept a value and :back to return. Plain text mode: `bash install.sh --plain`; enter an action name instead of a number. This also applies automatically without a compatible terminal. Set NO_COLOR to disable colors. The interactive interface uses native ANSI terminal sequences and restores the terminal on exit.
 
-This is an interface prototype, not an installer. All instances, configuration values and statuses are illustrative. No discovery, Docker, sudo, package installation, configuration writes or lifecycle operations are executed. Confirmation screens deliberately do not execute actions.
+System Requirements now performs real, read-only host inventory. Installation and management remain interface prototypes; their instances, configuration values and statuses are illustrative. No instance discovery, daemon operations, sudo, package installation, configuration writes or lifecycle operations are executed. Confirmation screens deliberately do not execute actions.
 
 The active installer uses a single Bash/ANSI UI library and the original color/message helpers. Disconnected Admin Kit actions and their libraries were removed from the working tree; the original import remains available in Git history (adcc9f1) and the admin-kit repository.
 
@@ -21,3 +21,7 @@ Select **Install** from the review screen to enter the installation screen direc
 ## Installation progress
 
 The shared UI exposes `ui_progress_init`, `ui_progress_update` and `ui_progress_end`. Interactive terminals with sufficient space display waiting rows and update one status in place; plain or small terminals print successive status lines. The preview simulates all nine stages and shows an explicitly unverified example URL. These functions only render status: the future installer must execute and verify each stage, handle failures, and capture detailed logs before marking real steps OK. Only after a real end-to-end health check may the application URL be reported as verified. No installation or log file creation is performed by this preview.
+
+## System requirements (implemented)
+
+Open System Requirements to run host inventory immediately; Refresh checks repeats it. Linux detection, kernel, architecture, CPU, memory, default runtime filesystem space/access, Bash, current privileges, Docker CLI, Compose plugin and Nginx executable/version are reported. FOUND is executable/version detection, not service health or supported-version certification. No privilege elevation or network probes are performed. Resource minimums and supported architectures/distributions remain open; the selected runtime filesystem, network/port conflicts and daemon availability are checked in later stages. Run `bash installer/tests/requirements.sh` for inventory and fixture tests.

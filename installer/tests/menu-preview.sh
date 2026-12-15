@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
-for file in install.sh installer/admin_menu.sh installer/lib/ui.sh installer/lib/log.sh; do
+for file in install.sh installer/admin_menu.sh installer/lib/ui.sh installer/lib/log.sh installer/lib/requirements.sh; do
   bash -n "$ROOT/$file"
 done
 assert_contains() {
@@ -44,9 +44,12 @@ assert_contains "$out" 'Clean reinstall'
 assert_contains "$out" 'No commands were run'
 assert_contains "$out" 'Uninstall'
 assert_absent "$out" 'Repair installation'
-out="$(run_menu $'requirements\ncheck\ndiagnostics\ncheck\nback\n')"
+out="$(run_menu $'requirements\ncheck\nback\ndiagnostics\ncheck\nback\n')"
 assert_contains "$out" 'System Requirements'
 assert_contains "$out" 'Nginx (host)'
+assert_contains "$out" 'HOST INVENTORY | Read-only checks'
+assert_contains "$out" 'Operating system'
+assert_contains "$out" 'Inventory only.'
 assert_contains "$out" 'Diagnostics'
 out="$(run_menu $'1\nback\n')"
 assert_contains "$out" 'Invalid action'

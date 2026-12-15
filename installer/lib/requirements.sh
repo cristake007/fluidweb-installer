@@ -1,0 +1,139 @@
+#!/usr/bin/env bash
+# Read-only host inventory. No installation, privilege elevation or daemon changes.
+
+requirements_emit() {
+  local label="$1" status="$2" detail="$3"
+  # Host-supplied values must not inject terminal controls or extra fields.
+  detail="${detail//[[:cntrl:]]/ }"
+  printf '%s\t%s\t%s\n' "$label" "$status" "${detail:-Unavailable}"
+}
+
+requirements_os_name() {
+  local key value
+  if [[ -r /etc/os-release ]]; then
+    while IFS='=' read -r key value; do
+      if [[ "$key" == PRETTY_NAME ]]; then
+        value="${value#\"}"
+        value="${value%\"}"
+        printf '%s\n' "$value"
+        return 0
+      fi
+    done < /etc/os-release
+  fi
+  return 1
+}
+
+requirements_tool() {
+  local label="$1" executable="$2" binary output
+  shift 2
+  if [[ "$executable" == */* ]]; then
+    binary="$executable"
+    [[ -f "$binary" && -x "$binary" ]] || {
+      requirements_emit "$label" MISSING 'Executable not found'
+      return 0
+    }
+  elif ! binary="$(type -P "$executable")"; then
+    requirements_emit "$label" MISSING 'Executable not found'
+    return 0
+  fi
+  # Version commands only; never contact Docker daemon or use sudo.
+  local -a runner=()
+  if type -P timeout >/dev/null 2>&1; then runner=(timeout 5); fi
+  if output="$("${runner[@]}" "$binary" "$@" 2>&1)"; then
+    output="${output%%$'\n'*}"
+    if [[ -n "$output" ]]; then
+      requirements_emit "$label" FOUND "$output"
+    else
+      requirements_emit "$label" UNKNOWN 'Version command returned no output'
+    fi
+  else
+    requirements_emit "$label" UNKNOWN 'Executable found; version check failed'
+  fi
+}
+
+requirements_memory() {
+  local key value unit rest total='' available=''
+  if [[ -r /proc/meminfo ]]; then
+    while read -r key value unit rest; do
+      case "$key" in
+        MemTotal:) total="$value" ;;
+        MemAvailable:) available="$value" ;;
+      esac
+    done < /proc/meminfo
+  fi
+  if [[ "$total" =~ ^[0-9]+$ && "$available" =~ ^[0-9]+$ ]]; then
+    requirements_emit 'Memory' INFO "$((10#$total / 1024)) MiB total, $((10#$available / 1024)) MiB available"
+  elif [[ "$total" =~ ^[0-9]+$ ]]; then
+    requirements_emit 'Memory' INFO "$((10#$total / 1024)) MiB total; available memory unknown"
+  else
+    requirements_emit 'Memory' UNKNOWN 'Cannot read memory information'
+  fi
+}
+
+requirements_disk() {
+  local directory="$1" output line fs blocks used available capacity mount
+  if ! output="$(LC_ALL=C df -Pk -- "$directory" 2>/dev/null)"; then
+    requirements_emit 'Disk space' UNKNOWN "Cannot read filesystem for $directory"
+    return 0
+  fi
+  line="${output##*$'\n'}"
+  read -r fs blocks used available capacity mount <<< "$line"
+  if [[ "$available" =~ ^[0-9]+$ ]]; then
+    requirements_emit 'Disk space' INFO "$((10#$available / 1024)) MiB free on $directory filesystem"
+  else
+    requirements_emit 'Disk space' UNKNOWN "Cannot parse filesystem information for $directory"
+  fi
+}
+
+requirements_collect() {
+  local kernel architecture release os cores base nginx
+  kernel="$(uname -s 2>/dev/null || true)"
+  architecture="$(uname -m 2>/dev/null || true)"
+  release="$(uname -r 2>/dev/null || true)"
+  os="$(requirements_os_name || true)"
+  case "$kernel" in
+    Linux) requirements_emit 'Operating system' OK "${os:-Linux}" ;;
+    '') requirements_emit 'Operating system' UNKNOWN 'Cannot detect operating system' ;;
+    *) requirements_emit 'Operating system' UNSUPPORTED "$kernel (Linux required)" ;;
+  esac
+  requirements_emit 'Kernel' INFO "${release:-Unknown}"
+  requirements_emit 'Architecture' INFO "${architecture:-Unknown}"
+  cores="$(nproc 2>/dev/null || true)"
+  if [[ "$cores" =~ ^[1-9][0-9]*$ ]]; then
+    requirements_emit 'CPU' INFO "$cores logical CPUs available"
+  else
+    requirements_emit 'CPU' UNKNOWN 'Logical CPU count unavailable'
+  fi
+  requirements_memory
+
+  # Before an instance path is selected, measure the default runtime filesystem.
+  base=/opt/fluidweb
+  [[ -d "$base" ]] || base=/opt
+  [[ -d "$base" ]] || base=/
+  requirements_disk "$base"
+  if [[ -w "$base" && -x "$base" ]]; then
+    requirements_emit 'Runtime path access' INFO "$base appears writable for current user"
+  else
+    requirements_emit 'Runtime path access' INFO "$base is not writable by current user"
+  fi
+  requirements_emit 'Bash' INFO "$BASH_VERSION"
+  if (( EUID == 0 )); then
+    requirements_emit 'Privileges' INFO 'Running as root'
+  elif type -P sudo >/dev/null 2>&1; then
+    requirements_emit 'Privileges' INFO "UID $EUID; sudo found (authorization not checked)"
+  else
+    requirements_emit 'Privileges' INFO "UID $EUID; sudo not found"
+  fi
+
+  requirements_tool 'Docker CLI' docker --version
+  if type -P docker >/dev/null 2>&1; then
+    requirements_tool 'Docker Compose' docker compose version --short
+  else
+    requirements_emit 'Docker Compose' UNKNOWN 'Docker CLI missing; plugin not checked'
+  fi
+  nginx="$(type -P nginx || true)"
+  if [[ -z "$nginx" && -x /usr/sbin/nginx ]]; then nginx=/usr/sbin/nginx; fi
+  requirements_tool 'Nginx (host)' "${nginx:-nginx}" -v
+  requirements_emit 'Docker daemon' PENDING 'Service/access verification in host dependencies step'
+  requirements_emit 'Network and ports' PENDING 'Checked after instance configuration is selected'
+}

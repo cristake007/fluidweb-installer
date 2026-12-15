@@ -1,6 +1,6 @@
 # Installer, medii și deployment
 
-**Stare:** contract funcțional pentru proiectul nou; mecanismele Symfony/Angular și distribuția de producție sunt DRAFT tehnic. Principiile DEV-001–014 sunt păstrate din [deciziile originale](https://github.com/cristake007/springbot-test/blob/e6ce193d73ac0298ed033021044ce1b09efb4ae3/docs/installation.md), cu reviziile de stack de mai jos. Există un preview interactiv al installerului; operațiunile reale nu sunt implementate.
+**Stare:** contract funcțional pentru proiectul nou; mecanismele Symfony/Angular și distribuția de producție sunt DRAFT tehnic. Principiile DEV-001–014 sunt păstrate din [deciziile originale](https://github.com/cristake007/springbot-test/blob/e6ce193d73ac0298ed033021044ce1b09efb4ae3/docs/installation.md), cu reviziile de stack de mai jos. Există un preview interactiv al installerului și inventarul read-only System Requirements. Instalarea și administrarea reală nu sunt implementate.
 
 ## Obiectiv
 
@@ -90,3 +90,7 @@ Criteriile Etapei 0 sunt în [foundation-plan.md](foundation-plan.md). Pentru Pr
 ## Revizie — Nginx pe host și fluxul UI (2026-12-16)
 
 Decizii explicite ale product owner-ului: Nginx rulează pe host în ambele medii, installerul solicită domeniul, Install pornește direct din review, iar Repair installation se elimină din meniu. Această revizie înlocuiește topologia de acces public direct prin frontend din DEV-006; cele trei servicii Docker rămân ținta. Template-urile HTTP și WebSocket sunt în installer/templates/nginx/. Implementarea trebuie să valideze domeniul și portul, să refuze conflictele cu vhost-uri existente, să configureze numai resurse proprii, să ruleze nginx -t înainte de reload și să păstreze configurația anterioară la eșec. TLS public, DNS/rezoluție locală și mecanismul de instalare Nginx rămân de validat; template-ul HTTP nu autorizează expunerea Production fără TLS. Symfony trebuie configurat să accepte headerele proxy doar de la proxy-uri de încredere. Angular Development trebuie să permită domeniul ales fără dezactivarea globală a verificării host-ului. Nu se declară aceste operațiuni implementate pe baza preview-ului.
+
+### System Requirements — implementare inițială
+
+Meniul execută inventarul read-only al hostului prin installer/lib/requirements.sh: Linux, kernel, arhitectură, CPU, memorie, filesystem-ul runtime implicit, accesul curent la cale, Bash, UID și disponibilitatea sudo (nu autorizarea), Docker CLI/Compose și Nginx. FOUND înseamnă detectare și citire versiune, nu validarea compatibilității sau pornirea serviciilor. Nu instalează pachete, nu solicită sudo și nu verifică rețeaua externă. Daemonul Docker, conflictele de porturi, calea exactă a instanței și pragurile minime rămân de validat în etapele următoare. Inventarul nu declară serverul pregătit pentru instalare. Fluxul Install rămâne simulat până la conectarea etapelor reale.
