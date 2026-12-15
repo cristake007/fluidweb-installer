@@ -16,7 +16,7 @@ Auditurile și certificările sunt scenarii de validare conceptuală pentru comp
 
 ## Disciplina dezvoltării extensiilor
 
-Principiu confirmat de product owner la 2026-12-15 prin [META-008](managers/metadata-manager.md): FluidWeb permite compunerea liberă a funcționalităților, nu implementarea arbitrară a extensiilor. Extensiile reutilizabile și cele personalizate respectă aceeași structură oficială, convenții, contracte de integrare și verificări obligatorii. Defectele pachetelor se remediază în development; administratorul instanței nu este responsabil de reconcilierea manuală a definițiilor incompatibile. SDK-ul și procesul de build trebuie să faciliteze și să impună verificările aplicabile, iar platforma verifică din nou compatibilitatea la instalare. Structura tehnică exactă rămâne de aprobat; principiul nu implică izolare de securitate a codului executat în același JVM.
+Principiu confirmat de product owner la 2026-12-15 prin [META-008](managers/metadata-manager.md): FluidWeb permite compunerea liberă a funcționalităților, nu implementarea arbitrară a extensiilor. Extensiile reutilizabile și cele personalizate respectă aceeași structură oficială, convenții, contracte de integrare și verificări obligatorii. Defectele pachetelor se remediază în development; administratorul instanței nu este responsabil de reconcilierea manuală a definițiilor incompatibile. SDK-ul și procesul de build trebuie să faciliteze și să impună verificările aplicabile, iar platforma verifică din nou compatibilitatea la instalare. Structura tehnică exactă rămâne de aprobat; principiul nu implică izolare de securitate a codului executat în același proces PHP.
 
 ## Manageri și engines
 

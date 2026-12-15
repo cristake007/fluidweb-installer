@@ -1,5 +1,7 @@
 # FluidWeb development execution model
 
+**Status: target workflow for the fresh repository.** AGENTS.md, Task Contract templates, roadmap/gates, CI and executable harness must be initialized and validated before feature implementation. The initial gate is [Foundation Stage 0](foundation-plan.md). Use dev as the integration branch; main remains the release baseline. Do not claim existing capabilities from FluidWeb-old.
+
 This document is the human/repository workflow reference. Permanent engineering rules live in `AGENTS.md`; current implementation instructions live in the active PR Task Contract. Codex does not need to read this file for every feature task unless the Task Contract references it or the task changes development/CI governance.
 
 ## Sources of truth
@@ -106,7 +108,7 @@ A nearby problem does not become in-scope merely because it is easy to fix.
 
 Tests are evidence, not architecture approval. Before handoff, Codex reports:
 
-1. starting `origin/main` HEAD and branch;
+1. starting base branch HEAD and working branch;
 2. final branch SHA and push state;
 3. changed files;
 4. final semantic/source-of-truth model;
@@ -130,7 +132,7 @@ Merge only after required checks and independent review are satisfactory. A chil
 
 ## Roadmap reconciliation
 
-Before creating work from a long-lived roadmap section, compare it to current `main` and classify relevant criteria as:
+Before creating work from a long-lived roadmap section, compare it to the current integration branch and classify relevant criteria as:
 
 - `DONE — evidenced`
 - `PARTIAL`

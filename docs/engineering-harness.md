@@ -1,5 +1,7 @@
 # FluidWeb Engineering Harness
 
+**Status: target design only for the new repository.** No harness scripts, governance files or CI exist yet. Paths and commands below are proposed conventions to validate during Foundation Stage 0, not runnable evidence. Start with zero inherited architecture debt and zero known dependency advisories; do not copy old exceptions or capability claims.
+
 The harness turns repository engineering rules into executable constraints around coding agents. It does not replace `AGENTS.md`; it makes important parts of the contract machine-checkable.
 
 ## Control flow
@@ -42,11 +44,11 @@ The machine block is execution metadata, not a substitute for the readable PR ex
 
 Do not raise the baseline to make a feature pass. A baseline increase is an architecture exception and requires an explicitly amended Task Contract plus independent review.
 
-The first rules target problems proven by the September 2026 audit: bootstrap/schema ownership in controllers and startup, direct controller persistence, mutable production image references, and fail-empty infrastructure reads.
+Initial rules should cover manager ownership, controller persistence, runtime boundaries, immutable release references and fail-closed security behavior. Derive concrete patterns from the new architecture and test the rules themselves.
 
 ### Test discovery
 
-`tools/harness/run-php-smoke-tests.sh` discovers every `app/tests/*-smoke.php` test deterministically. Adding a smoke test no longer requires editing a CI list.
+`tools/harness/run-php-smoke-tests.sh` discovers every `core/tests/*-smoke.php` test deterministically. Adding a smoke test no longer requires editing a CI list.
 
 ### Agent roles
 
@@ -86,7 +88,7 @@ Repository files cannot themselves guarantee GitHub branch protection. Configure
 - require independent review when a second reviewer identity is available;
 - block force pushes and branch deletion.
 
-The GitHub App used to build this harness does not have repository-administration permission, so this settings layer must be applied from GitHub repository settings.
+Repository rulesets and required checks must be verified explicitly after CI is configured; this document does not claim that protection is already enabled.
 
 ## Adding a new architecture rule
 

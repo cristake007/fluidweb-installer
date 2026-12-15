@@ -1,18 +1,30 @@
 # Stack tehnologic
 
-**Stare:** direcție selectată; versiunile minime și contractele detaliate se validează separat.
+**Stare:** direcție selectată pentru proiectul nou. Versiunile exacte, matricea de compatibilitate și mecanismele nevalidate rămân deschise. Nu există încă aplicație sau dependențe instalate.
 
-| Strat | Țintă | Realitate |
+| Strat | Tehnologie / direcție | Observații |
 |---|---|---|
-| Backend | PHP + Symfony | app/ existent; PHP ^8.4, Symfony ^8.1 |
-| Frontend | Angular standalone, SCSS | nou, fără Twig |
-| UI | NG-ZORRO | versiune compatibilă de verificat |
-| Database | PostgreSQL 18 | development vechi PG17; migrare necesară |
-| SQL | Doctrine DBAL | ^4.3 actual, Morph testează 4.6 |
-| Persistență | Morph Data independent | prototip; integrarea nu există |
-| Auth | Symfony Security, sesiuni server-side, CSRF | form login vechi; JSON și persistența sesiunilor de validat |
-| Runtime | Docker Compose, Nginx, PHP | installer existent, adaptare necesară |
+| Backend | PHP + Symfony | Workspace nativ Composer în core/; fără backend Java |
+| Frontend | Angular, standalone, Angular CLI, SCSS | Workspace nativ în frontend/, routing; fără SSR/SSG în fundație |
+| UI | NG-ZORRO (Ant Design pentru Angular) | Componente native; fără Tailwind, Spartan sau CSS framework paralel |
+| Bază de date | PostgreSQL 18 | Exclusiv PostgreSQL în FluidWeb V1; instalare nouă |
+| SQL | Doctrine DBAL | Fără ORM paralel; versiune compatibilă cu Morph |
+| Persistență dinamică | Morph Data | Proiect independent: Model, Schema, Query, Record Engine; integrarea nu este implementată |
+| Autorizare | Access Engine (FluidWeb) | Politici administrate prin Role Manager, evaluare centralizată, aplicarea restricțiilor prin contracte validate |
+| Autentificare | Symfony Security | Contractele User Manager, sesiuni server-side în PostgreSQL, cookie protejat și CSRF; implementarea se validează separat |
+| API | HTTP/JSON, same-origin | Frontendul nu este autoritate pentru autorizare; contracte și versionare de aprobat |
+| Execuție | Docker Engine + Compose v2 | Development și Production; Nginx pentru frontendul compilat și proxy în Production |
+| Installer | Bash, ANSI terminal nativ | Entry point comun install.sh; fără dependențe UI externe |
+| Teste | Instrumentele native PHP/Symfony, Angular și teste PostgreSQL, Docker/installer | Frameworkurile și versiunile exacte se aprobă la inițializare |
+| CI și versionare | Git, GitHub Actions | Harness adaptat de la zero, release-uri versionate, lockfiles |
 
-Nu portăm Java, Spring Boot, Hibernate, PF4J, Maven, Twig, CSS sau JS vechi în noul frontend. Nu Tailwind/Spartan. Reutilizăm DBAL; Morph include Model, Schema, Query, Record, fără mecanisme ORM tradiționale inutile. PostgreSQL exclusiv în V1, câmpuri fizice (JSONB pentru metadata, nu stocare generică a datelor arbitrare). API same-origin, backendul autorizează. Extensii PHP și UI instalabile la runtime fără restart/rebuild sunt cerințe încă de demonstrat. Nu schimba stack-ul fără decizie explicită și probe.
+## Invariante
 
-Referințe: [FluidWeb baseline](https://github.com/cristake007/FluidWeb/tree/7a3a2fcdd9d8d3f1b85a74e86a8a8f2a0c07855f), [Morph Data](https://github.com/cristake007/morph-orm), [decizii anterioare](https://github.com/cristake007/springbot-test/tree/e6ce193d73ac0298ed033021044ce1b09efb4ae3/docs). PoC Java este istoric, nu dovadă PHP/Angular.
+- Nu importăm cod Java, Spring Boot, Hibernate, PF4J, Maven, Twig, CSS sau JS vechi. Nu reutilizăm backendul FluidWeb-old.
+- Nu introducem Doctrine ORM, o a doua implementare Morph, microservicii, Kubernetes, Redis, brokeri sau search engine fără o nevoie demonstrată și decizie explicită.
+- Morph Data rămâne independent de FluidWeb. PostgreSQL este alegerea FluidWeb, nu o restricție impusă automat proiectului Morph. Câmpurile dinamice ale FluidWeb au reprezentare fizică; JSONB este permis pentru metadata conform contractelor, nu ca substitut generic al modelului relațional.
+- Extensiile PHP și UI instalabile/actualizabile la runtime fără restart sau rebuild al core-ului și al shell-ului reprezintă o cerință, nu o capabilitate demonstrată. Prototipuri izolate înainte de implementarea dependentă; nu presupunem că autoloading, containerul Symfony sau Angular CLI rezolvă automat cerința.
+- Build-urile reproducibile folosesc lockfiles, versiuni explicite și imagini fixate pentru release. Nu se folosește tag-ul latest pentru distribuția de producție.
+- Alegerea versiunilor PHP, Symfony, DBAL, Node.js, Angular și NG-ZORRO se documentează cu compatibilitate oficială, suport și rezultate de build/test la Etapa 0. Nu introducem numere de versiuni neverificate în contract.
+
+Referințe: [Morph Data](https://github.com/cristake007/morph-orm), [deciziile funcționale anterioare](https://github.com/cristake007/springbot-test/tree/e6ce193d73ac0298ed033021044ce1b09efb4ae3/docs), [instalare](installation.md), [fundație](foundation-plan.md). PoC-urile Java și codul vechi nu sunt dovadă de funcționare a noului stack.

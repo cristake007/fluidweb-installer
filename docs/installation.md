@@ -1,21 +1,87 @@
-# Instalare și medii
+# Installer, medii și deployment
 
-**Stare: DRAFT tehnic pentru Symfony + Angular.** Principiile DEV-001–014 sunt păstrate, mecanismele Java sunt supersedate. [Contractul integral anterior](https://github.com/cristake007/springbot-test/blob/e6ce193d73ac0298ed033021044ce1b09efb4ae3/docs/installation.md).
+**Stare:** contract funcțional pentru proiectul nou; mecanismele Symfony/Angular și distribuția de producție sunt DRAFT tehnic. Principiile DEV-001–014 sunt păstrate din [deciziile originale](https://github.com/cristake007/springbot-test/blob/e6ce193d73ac0298ed033021044ce1b09efb4ae3/docs/installation.md), cu reviziile de stack de mai jos. Nu există installer implementat în noul repository.
 
-- Docker Compose în dev/prod, installer unic, o instanță de development resetabilă cu date separate (DEV-001–004).
-- Frontend Angular/Nginx, backend Symfony/PHP, PostgreSQL 18; un origin public, fără expunere directă PHP/DB; detaliile transportului se validează (DEV-005/006).
-- Volume persistente și cache dev separate. Recompilare Angular/reload PHP numai în development; producție release-uri versionate (DEV-007/008).
-- Migrări statice versionate, runner existent de evaluat. Schema dinamică și extensiile au contracte separate. Nu Flyway/JPA (DEV-009, revizie tehnică).
-- Teste PostgreSQL18, reset explicit de test, instalare normală fără demo, numai administrator inițial (DEV-010/011).
-- Monorepo backend/, frontend/, docker/, installer/, docs/, tests/, Compose la rădăcină. Secrete și infrastructură separate de Settings Manager (DEV-012/013).
-- DEV-014: acceptarea infrastructurii se revalidează, nu copiem succesul PoC Java.
+## Obiectiv
 
-Actual: app/ și PG17 în development. Nu schimba tag-ul major PostgreSQL peste volumul vechi; backup/restore și upgrade documentat. Installerul actual install.sh rămâne până la migrarea verificată. Nu publica automat.
+Un singur entry point oficial, install.sh, pentru crearea și administrarea instanței Development sau Production. Installerul configurează infrastructura, nu implementează managerii aplicației. Nu reutilizăm scripturile FluidWeb-old sau codul Java. Nu adăugăm un Installation Manager în runtime.
 
-```sh
-cp .env.example .env
-docker compose -f compose.yaml -f compose.standalone.yaml --env-file .env up -d --build
-docker compose -f compose.yaml -f compose.standalone.yaml --env-file .env exec -T php php bin/console lint:container
+## Deciziile infrastructurii
+
+| ID | Contract păstrat / adaptare |
+|---|---|
+| DEV-001 | Docker este mediul oficial în ambele moduri; surse montate în Development, imagini preconstruite și versionate în Production. PHP/Composer/Node/PostgreSQL nu sunt prerechizite native ale hostului. |
+| DEV-002 | Installer comun; logică reutilizată, configurații specifice fiecărui mediu. |
+| DEV-003 | O singură instanță permanentă Development pentru core și extensii; resetabilă, fără afectarea surselor sau resurselor străine. |
+| DEV-004 | Surse core, surse extensii și date runtime separate fizic. Extensiile de business sunt amânate; contractele rămân obligatorii. |
+| DEV-005 | Topologie țintă cu trei servicii: frontend, core, db. Spring Boot/JDK/Maven sunt înlocuite cu Symfony/PHP/Composer. Transportul HTTP/FastCGI și compatibilitatea cu proxy-ul Angular se validează înainte de fixarea runtime-ului. |
+| DEV-006 | Un singur punct de acces public, prin frontend; same-origin API, core și db fără porturi publicate implicit. |
+| DEV-007 | PostgreSQL 18 pe volum persistent dedicat; surse prin bind mount și cache-uri Composer/npm/node_modules separate numai în Development. Date, configurații și secrete runtime în afara Git. |
+| DEV-008 | Actualizare automată a aplicației la editarea surselor numai în Development; fără restart manual sau rebuild pentru modificări obișnuite. Production primește release-uri precompilate. |
+| DEV-009 | Migrări statice versionate ale core-ului, distincte de schema dinamică și de migrările extensiilor. Flyway/JPA sunt supersedate; instrumentul PHP și semantica migrării se aprobă separat. |
+| DEV-010 | În etapa inițială, testele PostgreSQL folosesc instanța Development identificată explicit, fără o bază sau instanță permanentă suplimentară. Execuție controlată, stare cunoscută, fără concurență incompatibilă; CI poate folosi medii efemere izolate. Niciodată reset pe Production. |
+| DEV-011 | Fără date demo, roluri/echipe fictive sau extensii de business la instalare. Administratorul inițial aparține User Manager; nu îl implementăm în Etapa 0. |
+| DEV-012 | Monorepo core/, frontend/, installer/, docker/, docs/, tests/, Compose și install.sh la rădăcină. Workspace-urile native sunt canonice în Git. |
+| DEV-013 | Configurația tehnică și secretele sunt separate de setările funcționale administrate prin Settings Manager. Pornirea nu depinde de Settings Manager. |
+| DEV-014 | Închidem Etapa 0 numai după validarea infrastructurii și installerului; managerii și autentificarea nu fac parte din această etapă. |
+
+Deciziile funcționale originale rămân aprobate; adaptările tehnice PHP, denumirile exacte ale resurselor și detaliile de distribuție necesită verificare. Nu tratăm succesul prototipului Java drept dovadă în noul proiect.
+
+## Topologie și moduri
+
+```text
+Browser → frontend (singurul port publicat)
+              └── API proxy → core → db (PostgreSQL 18)
 ```
 
-Acceptare: instalare/reinstalare, health, deep link SPA + API, session/CSRF, izolare servicii, persistență, backup/restore, build reproducibil, rollback. Vezi [planul](migration-plan.md) și [operațiuni istorice](legacy/operations.md).
+| Development | Production |
+|---|---|
+| Surse versionate, editabile pe host | Nu cere checkout Git sau toolchain de build pe server |
+| Angular CLI dev server, reload PHP | Angular compilat, Nginx și runtime PHP de producție |
+| Cache-uri de dependențe persistente separat | Imagini OCI versionate, verificate înainte de instalare |
+| Reset explicit permis numai pentru instanța identificată | Păstrarea datelor implicit, backup înainte de upgrade |
+| Acces local implicit, diagnostic de dezvoltare | TLS pentru acces public, debug dezactivat |
+
+Alegerea runtime-ului core trebuie să permită efectiv proxy-ul HTTP din Development și Nginx din Production. Angular dev proxy nu vorbește FastCGI direct. Nu adăugăm automat un al patrulea serviciu și nu impunem preventiv un server PHP specific; demonstrația tehnică decide dacă topologia poate fi păstrată sau necesită revizie aprobată.
+
+## Experiența installerului
+
+Interfață terminal Bash/ANSI nativă, meniu numeric, ecran stabil pe terminale interactive, fallback text și NO_COLOR. Fără whiptail, dialog, tput sau biblioteci UI externe. Separăm prezentarea de operațiunile lifecycle. Progresul reflectă etape reale, nu procente inventate. Outputul detaliat merge în jurnal; erorile afișează diagnostice utile și locația jurnalului. Fără secrete în output.
+
+Meniul trebuie să permită instalare nouă, selectarea instanței existente, verificare/status, pornire, oprire, restart, loguri, reparare/reluare, reinstalare și dezinstalare. Backup/restore și upgrade sunt obligatorii înainte de disponibilitatea Production; contractele lor se definitivează separat.
+
+### Preflight și configurare
+
+- Verifică Linux, arhitectură CPU, permisiuni, Docker/Compose, spațiu, memorie, rețea, porturi și resurse existente. Distribuțiile suportate și pragurile minime se stabilesc prin probe.
+- Dependențele lipsă se instalează numai cu acord explicit. Nu suprascrie servicii, configurații reverse proxy sau proiecte Docker străine.
+- Solicită modul, identificatorul instanței și configurația necesară; propune valori implicite sigure. Porturi disponibile propuse automat pentru Development; configurare avansată opțională.
+- Validează configurația înainte de operațiuni destructive. Identifică resursele după proiect, etichete și căile instanței; nu doar după nume. Configurația se interpretează ca date, nu se execută arbitrar ca shell.
+- Generează secrete tehnice aleatorii, cu permisiuni restrictive, fără parole universale. Nu le salvează în Git, argumente vizibile sau loguri. Lock local pentru operațiuni concurente.
+
+### Flux de instalare
+
+1. Preflight, alegerea mediului, confirmarea configurației.
+2. Crearea directoarelor runtime, a configurației, secretelor, rețelelor și volumelor proprii.
+3. Development: construiește workspace-urile versionate; Production: descarcă release-ul și imaginile exacte, fără compilarea aplicației pe server.
+4. Pornește PostgreSQL și verifică readiness și persistența.
+5. Aplică migrările statice când mecanismul este implementat și aprobat; o eroare blochează readiness.
+6. Pornește core și frontend; verifică traseul API prin frontend, conexiunea DB și accesul la aplicație.
+7. Afișează URL-ul efectiv și rezumatul. La eșec nu raportează succes; păstrează diagnostic și stare recuperabilă.
+
+În Etapa 0 se validează numai infrastructura. Bootstrap-ul securizat al primului administrator este implementat ulterior conform User Manager; instalarea Production completă nu este acceptată înainte de acesta.
+
+## Lifecycle și protecția datelor
+
+- Repararea/reluarea păstrează datele. Reinstalarea Development curată cere confirmare explicită, identifică exact resursele proprii, păstrează sursele și cache-urile și nu afectează alte proiecte.
+- Verifică din nou porturile și conflictele înainte de eliminarea resurselor. Nu folosește curățări Docker globale, nu elimină volume necunoscute și nu adoptă automat proiecte neînregistrate.
+- Restart și recrearea containerelor păstrează datele persistente. Dezinstalarea păstrează implicit datele; ștergerea definitivă este o operațiune separată, confirmată prin identificatorul instanței.
+- Production: backup coerent pentru DB, fișiere, extensii, configurări și secrete; restore demonstrat. Upgrade de core verifică release, compatibilitate și migrări. Rollback de imagine nu garantează rollback de schemă; recuperarea trebuie validată separat.
+- Instalarea/actualizarea extensiilor nu este upgrade de core și nu necesită restart/rebuild al core-ului sau shell-ului.
+
+## Decizii deschise
+
+Runtime PHP și transport, distribuții și arhitecturi suportate, praguri resurse, configurații Compose, căi runtime și volume, stocarea secretelor, nume instanțe, TLS/reverse proxy, registry OCI și manifest de release, verificarea provenienței, mod neinteractiv, DB extern dacă va fi suportat, migrarea statică și procedurile backup/restore/upgrade. Nu implementăm variante speculative înainte de aprobarea contractului relevant.
+
+## Acceptare
+
+Criteriile Etapei 0 sunt în [foundation-plan.md](foundation-plan.md). Pentru Production se adaugă instalare reală pe server curat, bootstrap administrator, autentificare, HTTPS, verificarea integrității release-ului, recuperare după instalare întreruptă, backup/restore, upgrade/rollback și compatibilitate extensii. Niciun criteriu nu este bifat fără probe reale.
