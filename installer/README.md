@@ -17,3 +17,7 @@ Run the preview navigation tests with `bash installer/tests/menu-preview.sh`. Th
 ## Host Nginx and installation flow
 
 Select **Install** from the review screen to enter the installation screen directly in either mode, without a second confirmation. This remains a preview. The domain is requested separately from the local frontend upstream port; Development defaults to fluidweb.localhost and 8080, Production requires a domain and proposes 8081. The host Nginx templates in templates/nginx/ are reference files, not deployed configuration. The HTTP vhost is not a production TLS configuration; TLS and domain resolution are future implementation requirements. No host files are modified. The separate Repair installation action was removed; safe recovery after failures remains a lifecycle requirement.
+
+## Installation progress
+
+The shared UI exposes `ui_progress_init`, `ui_progress_update` and `ui_progress_end`. Interactive terminals with sufficient space display waiting rows and update one status in place; plain or small terminals print successive status lines. The preview simulates all nine stages and shows an explicitly unverified example URL. These functions only render status: the future installer must execute and verify each stage, handle failures, and capture detailed logs before marking real steps OK. Only after a real end-to-end health check may the application URL be reported as verified. No installation or log file creation is performed by this preview.

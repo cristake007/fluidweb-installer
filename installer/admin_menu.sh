@@ -37,16 +37,34 @@ valid_domain() {
 }
 
 installation_preview() {
-  local mode="$1" name="$2" domain="$3" port="$4"
+  local mode="$1" name="$2" domain="$3" port="$4" i url
+  local -a stages=('System requirements' 'Docker Engine' 'Docker Compose' \
+    'Instance configuration' 'Database' 'Backend' 'Frontend' \
+    'Nginx virtual host' 'Platform health check')
   ui_screen "Installation / $mode"
   printf '%-22s %s\n' 'Instance:' "$name" 'Domain:' "$domain" \
     'Nginx upstream:' "127.0.0.1:$port"
-  printf '\n%s\n\n' 'Installation selected. Preview of the installation stages:'
-  printf '  - %s\n' 'Check host requirements' 'Prepare instance configuration' \
-    'Prepare Docker services' 'Configure host Nginx virtual host' \
-    'Verify platform availability'
   printf '\n'
-  ui_preview_action
+  echo_info 'Installation preview - all stage results are simulated.'
+  printf '\n'
+  ui_progress_init "${stages[@]}"
+  for i in "${!stages[@]}"; do
+    ui_progress_update "$i" RUNNING
+    # Short visual demonstration only; never delay noninteractive tests.
+    if (( UI_ALTERNATE )) && command -v sleep >/dev/null 2>&1; then sleep 0.25; fi
+    ui_progress_update "$i" OK
+  done
+  ui_progress_end
+  printf '\n'
+  echo_success 'Installation preview completed.'
+  printf '%s\n' 'No commands were run and no changes were saved.'
+  if [[ "$mode" == Development ]]; then
+    url="http://$domain"
+  else
+    url="https://$domain"
+  fi
+  printf '\n%s\n\n' "Example application URL (not verified): $url"
+  pause
 }
 
 new_installation() {

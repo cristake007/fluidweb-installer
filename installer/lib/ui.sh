@@ -206,3 +206,86 @@ ui_preview_action() {
   printf '%s\n' 'No commands were run and no changes were saved.'
   pause
 }
+
+# Progress presentation only. The caller owns execution, verification and logs.
+# Initialize once, then update a zero-based row from WAITING to RUNNING to OK/FAILED.
+UI_PROGRESS_LABELS=()
+UI_PROGRESS_STATES=()
+UI_PROGRESS_INLINE=0
+UI_PROGRESS_WIDTH=60
+
+ui_progress_row() {
+  local _p_result="$1" _p_label="$2" _p_state="$3"
+  local _p_color='' _p_dots='' _p_available _p_count
+  case "$_p_state" in
+    WAITING) ;;
+    RUNNING) _p_color="$YELLOW" ;;
+    OK) _p_color="$GREEN" ;;
+    FAILED) _p_color="$RED" ;;
+    *) return 2 ;;
+  esac
+  _p_available=$(( UI_PROGRESS_WIDTH - 14 ))
+  if (( ${#_p_label} > _p_available - 2 )); then
+    _p_label="${_p_label:0:_p_available-2}"
+  fi
+  _p_count=$(( _p_available - ${#_p_label} ))
+  printf -v _p_dots '%*s' "$_p_count" ''
+  _p_dots="${_p_dots// /.}"
+  printf -v "$_p_result" '%s %s %b%b%-11s%b' \
+    "$_p_label" "$_p_dots" "$_p_color" "$UI_BOLD" "[ $_p_state ]" "$NC"
+}
+
+ui_progress_init() {
+  UI_PROGRESS_LABELS=("$@")
+  UI_PROGRESS_STATES=()
+  UI_PROGRESS_INLINE=0
+  UI_PROGRESS_WIDTH=60
+  local _p_size _p_rows=24 _p_cols=80 _p_label _p_line _p_frame=''
+  if (( UI_ALTERNATE )) && command -v stty >/dev/null 2>&1; then
+    _p_size="$(stty size 2>/dev/null || true)"
+    if [[ "$_p_size" =~ ^([0-9]+)[[:space:]]+([0-9]+)$ ]]; then
+      _p_rows=${BASH_REMATCH[1]}
+      _p_cols=${BASH_REMATCH[2]}
+    fi
+    if (( _p_rows > ${#UI_PROGRESS_LABELS[@]} + 1 && _p_cols >= 30 )); then
+      UI_PROGRESS_INLINE=1
+      if (( _p_cols <= UI_PROGRESS_WIDTH )); then UI_PROGRESS_WIDTH=$(( _p_cols - 1 )); fi
+    fi
+  fi
+  for _p_label in "${UI_PROGRESS_LABELS[@]}"; do
+    UI_PROGRESS_STATES+=(WAITING)
+    if (( UI_PROGRESS_INLINE )); then
+      ui_progress_row _p_line "$_p_label" WAITING
+      printf -v _p_frame '%s%s\n' "$_p_frame" "$_p_line"
+    fi
+  done
+  if (( UI_PROGRESS_INLINE )); then
+    printf '\033[?25l%s' "$_p_frame"
+  fi
+  return 0
+}
+
+ui_progress_update() {
+  local _p_index="$1" _p_next="$2" _p_line _p_offset
+  [[ "$_p_index" =~ ^(0|[1-9][0-9]*)$ ]] || return 2
+  (( _p_index < ${#UI_PROGRESS_LABELS[@]} )) || return 2
+  case "${UI_PROGRESS_STATES[_p_index]}:$_p_next" in
+    WAITING:RUNNING|RUNNING:OK|RUNNING:FAILED) ;;
+    *) return 2 ;;
+  esac
+  UI_PROGRESS_STATES[_p_index]="$_p_next"
+  ui_progress_row _p_line "${UI_PROGRESS_LABELS[_p_index]}" "$_p_next"
+  if (( UI_PROGRESS_INLINE )); then
+    _p_offset=$(( ${#UI_PROGRESS_LABELS[@]} - _p_index ))
+    printf '\033[%dA\r%s\033[%dB\r' "$_p_offset" "$_p_line" "$_p_offset"
+  else
+    printf '%s\n' "$_p_line"
+  fi
+}
+
+ui_progress_end() {
+  if (( UI_PROGRESS_INLINE )); then printf '\033[?25h'; fi
+  UI_PROGRESS_INLINE=0
+  UI_PROGRESS_LABELS=()
+  UI_PROGRESS_STATES=()
+}

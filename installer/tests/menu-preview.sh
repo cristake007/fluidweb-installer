@@ -20,14 +20,19 @@ out="$(run_menu $'new\ndevelopment\n\n\n\n\ninstall\nback\n')"
 assert_contains "$out" 'Development / Review'
 assert_contains "$out" 'http://fluidweb.localhost'
 assert_contains "$out" '127.0.0.1:8080'
-assert_contains "$out" 'Installation selected.'
+assert_contains "$out" 'Installation preview completed.'
 assert_contains "$out" 'No commands were run'
+assert_contains "$out" 'all stage results are simulated'
+assert_contains "$out" 'Example application URL (not verified): http://fluidweb.localhost'
+assert_contains "$out" '[ RUNNING ]'
+assert_contains "$out" '[ OK ]'
 assert_absent "$out" 'INSTALLATION / Confirmation'
 out="$(run_menu $'new\nproduction\n\n\napp.example.com\n\ninstall\nback\n')"
 assert_contains "$out" 'Production / Review'
 assert_contains "$out" 'https://app.example.com (TLS configuration pending)'
+assert_contains "$out" 'Example application URL (not verified): https://app.example.com'
 assert_contains "$out" '127.0.0.1:8081'
-assert_contains "$out" 'Installation selected.'
+assert_contains "$out" 'Installation preview completed.'
 out="$(run_menu $'new\ndevelopment\n\n\nhttps://bad.example\n\n\ncustom.localhost\n8090\nedit\n\n\n\n\nback\nback\n')"
 assert_contains "$out" 'Enter a domain such as'
 assert_contains "$out" 'http://custom.localhost'
@@ -92,4 +97,22 @@ out="$(ui_screen 'New Installation / Environment')"
 assert_contains "$out" 'FluidWeb Platform Manager'
 assert_contains "$out" 'New Installation / Environment'
 assert_absent "$out" 'Installation & Administration'
+# Progress is independent of execution and refuses invalid transitions.
+progress_output() (
+  UI_ALTERNATE=0
+  ui_progress_init 'Docker Engine' 'Database'
+  if ui_progress_update 0 OK; then exit 1; fi
+  ui_progress_update 0 RUNNING
+  ui_progress_update 0 OK
+  if ui_progress_update 0 RUNNING; then exit 1; fi
+  ui_progress_update 1 RUNNING
+  ui_progress_update 1 FAILED
+  if ui_progress_update 1 OK; then exit 1; fi
+  ui_progress_end
+)
+out="$(progress_output)"
+assert_contains "$out" 'Docker Engine'
+assert_contains "$out" '[ RUNNING ]'
+assert_contains "$out" '[ OK ]'
+assert_contains "$out" '[ FAILED ]'
 printf '%s\n' 'Menu preview smoke tests passed.'
