@@ -107,6 +107,7 @@ reinstall_check_runtime() (
 # volume and default network. An orphaned volume alone cannot prove ownership.
 reinstall_check_resources() {
   local name="$1" directory="$2" ids id actual volumes networks candidate db_id='' backend_id='' endpoint
+  local output_format="${3:-state}"
   local volume="${name}_db-data" network="${name}_default"
   ids="$(docker_install_command "$DOCKER_ACCESS" ps -a --no-trunc --filter "label=com.docker.compose.project=$name" --format '{{.ID}}')" || return 1
   if [[ -z "$ids" ]]; then
@@ -149,7 +150,9 @@ reinstall_check_resources() {
   while IFS= read -r endpoint; do
     [[ -z "$endpoint" || "$endpoint" == "$id" || ( -n "$backend_id" && "$endpoint" == "$backend_id" ) ]] || return 1
   done <<< "$actual"
-  if [[ -n "$backend_id" ]]; then
+  if [[ "$output_format" == ids ]]; then
+    printf '%s|%s\n' "$db_id" "$backend_id"
+  elif [[ -n "$backend_id" ]]; then
     printf 'present:%s\n' "$backend_id"
   else
     printf '%s\n' present

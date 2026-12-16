@@ -12,6 +12,7 @@ source "$SCRIPT_DIR/lib/instance_config.sh"
 source "$SCRIPT_DIR/lib/database.sh"
 source "$SCRIPT_DIR/lib/backend.sh"
 source "$SCRIPT_DIR/lib/reinstall.sh"
+source "$SCRIPT_DIR/lib/lifecycle.sh"
 
 source "$SCRIPT_DIR/menus/installation.sh"
 source "$SCRIPT_DIR/menus/configuration.sh"

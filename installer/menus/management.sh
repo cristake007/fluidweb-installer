@@ -44,6 +44,26 @@ clean_reinstall_action() {
   pause
 }
 
+instance_lifecycle_action() {
+  local action="$1" name="$2" directory="$3" environment="$4" output
+  ui_screen "Manage / $name / $action" ''
+  if ! select_docker_access; then pause; return 0; fi
+  ui_progress_init "$action / Existing infrastructure"
+  ui_progress_update 0 RUNNING
+  if ui_progress_capture output 0 lifecycle_change "$action" "$name" "$directory" "$environment"; then
+    ui_progress_update 0 OK
+    ui_progress_end
+    echo_success "$action completed for existing containers."
+    if [[ -n "$output" ]]; then printf '%s\n' "$output"; fi
+  else
+    ui_progress_update 0 FAILED
+    ui_progress_end
+    echo_error "${output:-Lifecycle operation failed. Existing resources were preserved.}"
+  fi
+  printf '%-18s %s\n' 'Status:' "$(lifecycle_status "$name" "$directory" "$environment")"
+  pause
+}
+
 instance_action() {
   local action="$1" instance="$2" environment="$3" directory="$4" choice rc
   if [[ "$action" == 'Clean reinstall' ]]; then
@@ -54,6 +74,11 @@ instance_action() {
     if (( rc == 130 )); then echo_info 'Clean reinstall interrupted. Existing state was preserved where possible.'; pause; fi
     return 0
   fi
+  case "$action" in
+    Start|Stop|Restart)
+      instance_lifecycle_action "$action" "$instance" "$directory" "$environment"
+      return 0 ;;
+  esac
   ui_screen "Manage / $instance / $action"
   case "$action" in
     'View logs') echo_note 'Log viewer is not implemented yet.'; pause; return 0 ;;
@@ -82,7 +107,7 @@ manage_instance() {
   while true; do
     ui_screen 'Manage FluidWeb' ''
     printf '%-18s %s\n' 'Instance:' "$instance" 'Environment:' "$environment" \
-      'Status:' 'Development infrastructure increment; other lifecycle actions are previews'
+      'Status:' "$(lifecycle_status "$instance" "$directory" "$environment")"
     printf '\n'
     menu_select choice start \
       'start|Start' 'stop|Stop' 'restart|Restart' 'logs|View logs' \
