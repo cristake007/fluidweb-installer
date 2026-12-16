@@ -20,6 +20,7 @@ source "$SCRIPT_DIR/lib/uninstall.sh"
 source "$SCRIPT_DIR/lib/view_logs.sh"
 source "$SCRIPT_DIR/lib/health.sh"
 source "$SCRIPT_DIR/lib/backup.sh"
+source "$SCRIPT_DIR/lib/orphan.sh"
 source "$SCRIPT_DIR/lib/update.sh"
 
 source "$SCRIPT_DIR/menus/installation.sh"

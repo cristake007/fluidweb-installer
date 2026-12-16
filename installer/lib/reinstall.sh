@@ -116,25 +116,29 @@ reinstall_check_resources() {
   local name="$1" directory="$2" ids id actual volumes networks candidate db_id='' backend_id='' frontend_id='' endpoint
   local output_format="${3:-state}"
   local volume="${name}_db-data" network="${name}_default"
+  if [[ "$output_format" == orphan ]]; then
+    instance_slot_validate Development "$name" "$directory" || return 1
+    [[ ! -L "$directory" && ! -e "$directory/instance.conf" && ! -L "$directory/instance.conf" ]] || return 1
+  fi
   ids="$(docker_install_command "$DOCKER_ACCESS" ps -a --no-trunc --filter "label=com.docker.compose.project=$name" --format '{{.ID}}')" || return 1
   if [[ -z "$ids" ]]; then
     database_check_project "$name" || return 1
     printf '%s\n' absent
     return 0
   fi
-  [[ -f "$directory/compose.yaml" ]] || return 1
+  [[ "$output_format" == orphan || -f "$directory/compose.yaml" ]] || return 1
   while IFS= read -r candidate; do
     [[ "$candidate" =~ ^[0-9a-f]{64}$ ]] || return 1
     actual="$(docker_install_command "$DOCKER_ACCESS" container inspect --format '{{index .Config.Labels "com.docker.compose.project"}}|{{index .Config.Labels "com.docker.compose.service"}}|{{index .Config.Labels "com.docker.compose.project.working_dir"}}|{{index .Config.Labels "com.docker.compose.project.config_files"}}' "$candidate")" || return 1
     if [[ "$actual" == "$name|db|$directory|$directory/compose.yaml" && -z "$db_id" ]]; then
       db_id="$candidate"
-    elif [[ "$actual" == "$name|backend|$directory|$directory/compose.yaml,$directory/compose.backend.yaml" && -z "$backend_id" && -f "$directory/compose.backend.yaml" ]]; then
+    elif [[ "$actual" == "$name|backend|$directory|$directory/compose.yaml,$directory/compose.backend.yaml" && -z "$backend_id" && ( "$output_format" == orphan || -f "$directory/compose.backend.yaml" ) ]]; then
       backend_id="$candidate"
       actual="$(docker_install_command "$DOCKER_ACCESS" container inspect --format '{{range .Mounts}}{{if eq .Type "volume"}}{{println .Name}}{{end}}{{end}}' "$candidate")" || return 1
       [[ -z "$actual" ]] || return 1
       actual="$(docker_install_command "$DOCKER_ACCESS" container inspect --format '{{range $name, $network := .NetworkSettings.Networks}}{{println $name}}{{end}}' "$candidate")" || return 1
       [[ "$actual" == "$network" ]] || return 1
-    elif [[ "$actual" == "$name|frontend|$directory|$directory/compose.yaml,$directory/compose.frontend.yaml" && -z "$frontend_id" && -f "$directory/compose.frontend.yaml" ]]; then
+    elif [[ "$actual" == "$name|frontend|$directory|$directory/compose.yaml,$directory/compose.frontend.yaml" && -z "$frontend_id" && ( "$output_format" == orphan || -f "$directory/compose.frontend.yaml" ) ]]; then
       frontend_id="$candidate"
       actual="$(docker_install_command "$DOCKER_ACCESS" container inspect --format '{{range .Mounts}}{{if eq .Type "volume"}}{{println .Name}}{{end}}{{end}}' "$candidate")" || return 1
       [[ -z "$actual" ]] || return 1
@@ -163,7 +167,7 @@ reinstall_check_resources() {
   while IFS= read -r endpoint; do
     [[ -z "$endpoint" || "$endpoint" == "$id" || ( -n "$backend_id" && "$endpoint" == "$backend_id" ) || ( -n "$frontend_id" && "$endpoint" == "$frontend_id" ) ]] || return 1
   done <<< "$actual"
-  if [[ "$output_format" == ids ]]; then
+  if [[ "$output_format" == ids || "$output_format" == orphan ]]; then
     printf '%s|%s|%s\n' "$db_id" "$backend_id" "$frontend_id"
   elif [[ -n "$frontend_id" ]]; then
     printf '%s\n' present

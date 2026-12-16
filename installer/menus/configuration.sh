@@ -19,6 +19,9 @@ new_installation_flow() {
   if ! error="$(instance_check_runtime_target "$directory" 2>&1)"; then
     echo_error "$mode installation slot is already occupied or unavailable."
     printf '%s\n' "$error" 'Use Manage installations for an existing installation.'
+    if [[ "$mode" == Development ]]; then
+      echo_info 'If the instance metadata is missing, use Inspect / recover orphan Development.'
+    fi
     pause; return 0
   fi
   port=''

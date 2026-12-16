@@ -63,6 +63,8 @@ uninstall_remove_nginx() {
 
 uninstall_check_instance() {
   local name="$1" directory="$2" root="$3" environment="$4" ids
+  instance_slot_validate "$environment" "$name" "$directory" || return 1
+  instance_trusted_runtime_parent || return 1
   # The runtime must not contain the source checkout or be inside it.
   [[ "$directory" != "$root" && "$directory" != "$root/"* && "$root" != "$directory/"* ]] || return 1
   [[ "$(stat -c %a -- "$directory")" == 700 ]] || return 1
@@ -104,7 +106,12 @@ uninstall_instance() (
   [[ -d "$directory" && ! -L "$directory" && -O "$directory" &&
      "$(realpath -e -- "$directory")" == "$directory" &&
      "$(instance_conf_value "$directory/instance.conf" INSTANCE_NAME)" == "$name" ]] || return 1
-  rm -rf --one-file-system -- "$directory" || return 1
+  # The fixed runtime parent is root-owned; an unprivileged rm could empty
+  # the slot but fail to remove its directory. Use explicitly approved sudo
+  # only for this verified fixed slot, never for a caller-supplied custom path.
+  instance_slot_validate "$environment" "$name" "$directory" || return 1
+  instance_trusted_runtime_parent || return 1
+  host_dependencies_root rm -rf --one-file-system -- "$directory" || return 1
   [[ ! -e "$directory" && ! -L "$directory" ]] || return 1
   operation_progress "$callback" 4 4
 )
