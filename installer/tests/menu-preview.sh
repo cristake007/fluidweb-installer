@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
-for file in install.sh installer/admin_menu.sh installer/lib/ui.sh installer/lib/log.sh installer/lib/requirements.sh installer/lib/docker.sh installer/lib/instance_config.sh installer/lib/database.sh installer/lib/reinstall.sh; do
+for file in install.sh installer/admin_menu.sh installer/lib/ui.sh installer/lib/log.sh installer/lib/requirements.sh installer/lib/docker.sh installer/lib/instance_config.sh installer/lib/database.sh installer/lib/backend.sh installer/lib/reinstall.sh; do
   bash -n "$ROOT/$file"
 done
 assert_contains() {
@@ -31,13 +31,22 @@ fi
 STUB
 chmod +x "$fixture/bin/docker" "$fixture/bin/ss"
 export PATH="$fixture/bin:$PATH"
+# Backend bootstrap writes into a disposable workspace, never the real repository.
+mkdir -p "$fixture/repository/backend" "$fixture/repository/docker/backend"
+cp "$ROOT/install.sh" "$ROOT/compose.yaml" "$fixture/repository/"
+cp -a "$ROOT/installer" "$fixture/repository/"
+cp "$ROOT/backend/composer.json" "$fixture/repository/backend/"
+cp "$ROOT/docker/backend/Dockerfile" "$ROOT/docker/backend/pool.conf" "$fixture/repository/docker/backend/"
+ROOT="$fixture/repository"
+export FAKE_BACKEND_SOURCE="$ROOT/backend"
 printf -v input 'new\ndevelopment\n\n%s\n\n\ninstall\nback\n' "$fixture/dev"
 out="$(run_menu "$input")"
 assert_contains "$out" 'Development / Review'
 assert_contains "$out" 'http://fluidweb.localhost'
 assert_contains "$out" '127.0.0.1:8080'
-assert_contains "$out" 'PostgreSQL 18.7 is ready.'
-assert_contains "$out" 'Application schema is not initialized. Backend and frontend are not installed yet.'
+assert_contains "$out" 'PostgreSQL and Development backend are ready.'
+assert_contains "$out" 'Frontend and Nginx are not installed yet. Application schema is not initialized.'
+[[ "$(cat "$fixture/dev/backend.ready")" == BACKEND_STATE=ready ]]
 [[ -f "$fixture/dev/instance.conf" && -f "$fixture/dev/secrets/database-password" && -f "$fixture/dev/database.ready" ]]
 assert_absent "$out" 'Installation preview completed.'
 printf -v input 'new\nproduction\n\n%s\napp.example.com\n\ninstall\nback\n' "$fixture/prod"
@@ -51,7 +60,7 @@ export FAKE_BUSY_PORTS=8080:8081
 printf -v input 'new\ndevelopment\n\n%s\n\n\ninstall\nback\n' "$fixture/dev-fallback"
 out="$(run_menu "$input")"
 assert_contains "$out" 'Local frontend upstream port [8082]'
-assert_contains "$out" 'PostgreSQL 18.7 is ready.'
+assert_contains "$out" 'PostgreSQL and Development backend are ready.'
 grep -qx 'FRONTEND_PORT=8082' "$fixture/dev-fallback/instance.conf"
 printf -v input 'new\nproduction\n\n%s\napp.example.com\n\ninstall\nback\n' "$fixture/prod-fallback"
 out="$(run_menu "$input")"
@@ -69,7 +78,7 @@ assert_absent "$out" 'Development / Review'
 # Custom paths are accepted only when their basename matches the saved identity.
 printf -v input 'new\ndevelopment\nfluidweb-test\n%s\n\n\ninstall\nback\n' "$fixture/fluidweb-test"
 out="$(run_menu "$input")"
-assert_contains "$out" 'PostgreSQL 18.7 is ready.'
+assert_contains "$out" 'PostgreSQL and Development backend are ready.'
 printf -v input 'manage\ncustom\n%s\nreinstall\nwrong-name\nuninstall\nback\nback\nback\nback\n' "$fixture/fluidweb-test"
 out="$(run_menu "$input")"
 assert_contains "$out" 'Clean reinstall canceled.'

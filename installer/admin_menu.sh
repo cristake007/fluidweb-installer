@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-# Host inventory, configuration preparation and PostgreSQL are implemented.
+# Host inventory, configuration, PostgreSQL and Development backend provisioning.
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/lib/log.sh"
 source "$SCRIPT_DIR/lib/ui.sh"
@@ -9,6 +9,7 @@ source "$SCRIPT_DIR/lib/docker.sh"
 source "$SCRIPT_DIR/lib/requirements.sh"
 source "$SCRIPT_DIR/lib/instance_config.sh"
 source "$SCRIPT_DIR/lib/database.sh"
+source "$SCRIPT_DIR/lib/backend.sh"
 source "$SCRIPT_DIR/lib/reinstall.sh"
 
 usage() {
@@ -116,12 +117,28 @@ installation_prepare() {
   ui_progress_update 4 RUNNING
   if error="$(database_install "$name" "$directory" "$SCRIPT_DIR/.." 2>&1)"; then
     ui_progress_update 4 OK
-    ui_progress_end
-    printf '\n'
-    echo_success 'PostgreSQL 18.7 is ready.'
-    printf '%s\n' "Configuration: $directory/instance.conf" \
-      "Database log: $directory/database.log" \
-      'Application schema is not initialized. Backend and frontend are not installed yet.'
+    if [[ "$mode" == Development ]]; then
+      ui_progress_update 5 RUNNING
+      if error="$(backend_install "$name" "$directory" "$SCRIPT_DIR/.." 2>&1)"; then
+        ui_progress_update 5 OK
+        ui_progress_end
+        printf '\n'
+        echo_success 'PostgreSQL and Development backend are ready.'
+        printf '%s\n' "Backend log: $directory/backend.log" \
+          'Frontend and Nginx are not installed yet. Application schema is not initialized.'
+      else
+        ui_progress_update 5 FAILED
+        ui_progress_end
+        printf '\n'
+        echo_error "$error"
+      fi
+    else
+      ui_progress_end
+      printf '\n'
+      echo_success 'PostgreSQL 18.7 is ready.'
+      echo_info 'Production application image is not available yet. No application build was attempted.'
+    fi
+    printf '%s\n' "Configuration: $directory/instance.conf" "Database log: $directory/database.log"
   else
     ui_progress_update 4 FAILED
     ui_progress_end
@@ -281,7 +298,7 @@ clean_reinstall_action() {
   root="$(realpath -e -- "$SCRIPT_DIR/..")" || return 0
   ui_screen "Manage / $name / Clean reinstall" ''
   if [[ "$environment" != Development ]] || ! reinstall_check_runtime "$name" "$directory" "$root"; then
-    echo_error 'Only verified Development instances with DB-only configuration can be reinstalled.'
+    echo_error 'Only verified Development instances can be reinstalled.'
     pause; return 0
   fi
   if ! select_docker_access; then pause; return 0; fi
@@ -290,18 +307,26 @@ clean_reinstall_action() {
     pause; return 0
   fi
   printf '%-22s %s\n' 'Instance:' "$name" 'Runtime directory:' "$directory" 'Database:' 'PostgreSQL 18.7 (internal)'
-  echo_info 'All data in this Development database will be deleted and recreated.'
+  echo_info 'All data in this Development database will be deleted. Installed infrastructure will be recreated.'
   printf '%s\n\n' 'Instance settings, secrets, source files and other projects are preserved.'
   ui_field confirmation "Type $name to confirm" '' || return 0
   if [[ "$confirmation" != "$name" ]]; then
     echo_info 'Clean reinstall canceled.'; pause; return 0
   fi
-  ui_progress_init 'Clean reinstall / PostgreSQL'
+  ui_progress_init 'Clean reinstall / PostgreSQL' 'Backend'
   ui_progress_update 0 RUNNING
   if error="$(database_reinstall "$name" "$directory" "$root" "$confirmation" 2>&1)"; then
     ui_progress_update 0 OK
-    ui_progress_end
-    echo_success 'PostgreSQL 18.7 is ready.'
+    ui_progress_update 1 RUNNING
+    if error="$(backend_install "$name" "$directory" "$root" 2>&1)"; then
+      ui_progress_update 1 OK
+      ui_progress_end
+      echo_success 'Development PostgreSQL and backend are ready.'
+    else
+      ui_progress_update 1 FAILED
+      ui_progress_end
+      echo_error "$error"
+    fi
   else
     ui_progress_update 0 FAILED
     ui_progress_end
@@ -348,7 +373,7 @@ manage_instance() {
   while true; do
     ui_screen 'Manage FluidWeb' ''
     printf '%-18s %s\n' 'Instance:' "$instance" 'Environment:' "$environment" \
-      'Status:' 'Database-stage instance; other actions are previews'
+      'Status:' 'Development infrastructure increment; other lifecycle actions are previews'
     printf '\n'
     menu_select choice start \
       'start|Start' 'stop|Stop' 'restart|Restart' 'logs|View logs' \

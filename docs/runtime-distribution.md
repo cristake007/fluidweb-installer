@@ -44,3 +44,7 @@ EspoCRM 10 este referință de implementare pentru mecanisme comune; nu importă
 ### Pregătire backend
 
 Manifestul inițial și Dockerfile-ul PHP-FPM sunt în `backend/` și `docker/backend/`. Rezoluția reală Composer, generarea fișierelor Flex și integrarea în installer sunt nevalidate și nu sunt declarate finalizate. Vezi [backend/README.md](../backend/README.md).
+
+### Installer — clarificare product owner
+
+Clean reinstall este operațiunea de reinstalare a întregii aplicații; limitarea la PostgreSQL a fost numai incrementul temporar de test. Fiecare etapă adăugată installerului extinde și fluxul de reinstalare. Nu tratăm resetarea DB-only ca funcționalitate separată finală. Backend Development se pregătește prin installer, nu prin comenzi Docker manuale. Prima instalare fără lockfile generează workspace-ul Symfony și lockfiles, apoi instalările ulterioare le utilizează. Production nu compilează. Verificarea Docker reală pentru backend rămâne deschisă.

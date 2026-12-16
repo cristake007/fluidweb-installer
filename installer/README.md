@@ -49,3 +49,11 @@ The runtime `.env` contains the exact `POSTGRES_IMAGE=postgres:18.7-trixie` sele
 ## Next increment — Backend
 
 Accepted topology and versions: [Runtime and distribution](../docs/runtime-distribution.md). Use `backend/` and service `backend` for Development; Production service `fluidweb` uses the single release image. PostgreSQL and DB-only Clean reinstall remain supported. Backend integration must preserve existing DB-only runtime compatibility, use a locked Symfony Skeleton workspace and prove readiness before marking Backend OK. No application migrations or manager implementation in this increment.
+
+## Development backend increment
+
+The installer now calls the backend provisioning step directly after PostgreSQL. No manual Docker commands are required. The initial Development installation creates the Symfony workspace and lockfiles via Composer/Flex if no composer.lock is present; later installations use composer install. PHP-FPM uses a per-instance local socket. A successful backend stage requires a healthy FPM socket, Symfony console and authenticated DBAL connection. Nginx and HTTP routing are not yet implemented. Production remains at the database stage until a release image is available.
+
+Clean reinstall is the full application reinstall action, implemented incrementally as infrastructure stages become available. DB-only was the previous test increment, not a separate permanent reset feature. Existing verified DB-only instances can use Clean reinstall to exercise the new backend stage. The current reset recognizes the known backend configuration and verified container identity. It preserves instance configuration, secrets, source and dependency caches. Frontend and future application resources must be included as those stages are implemented. The new backend integration has not been run on a Docker host yet.
+
+The backend overlay uses a separate generated `backend.env` for non-secret paths and the development UID/GID, so Compose can resolve them even when Docker requires sudo. The root database `.env` remains unchanged.

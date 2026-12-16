@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Database-only development reset. Do not source instance metadata or adopt resources.
+# Incremental Development clean reinstall. Never source instance metadata or adopt resources.
 instance_conf_value() {
   local file="$1" key="$2" line value='' count=0
   [[ -f "$file" && ! -L "$file" && -O "$file" ]] || return 1
@@ -55,6 +55,26 @@ reinstall_check_runtime() (
       [[ -f "$file" && ! -L "$file" && -O "$file" ]] || return 1
     fi
   done
+  for file in compose.backend.yaml backend.env backend.log backend.ready; do
+    file="$directory/$file"
+    if [[ -e "$file" || -L "$file" ]]; then
+      [[ -f "$file" && ! -L "$file" && -O "$file" ]] || return 1
+    fi
+  done
+  if [[ -f "$directory/compose.backend.yaml" ]]; then
+    cmp -s "$root/installer/templates/compose/backend.yaml" "$directory/compose.backend.yaml" || return 1
+  elif [[ -e "$directory/backend.log" || -e "$directory/backend.ready" ]]; then
+    return 1
+  fi
+  for file in backend-vendor backend-var run; do
+    file="$directory/$file"
+    if [[ -e "$file" || -L "$file" ]]; then
+      [[ -d "$file" && ! -L "$file" && -O "$file" ]] || return 1
+    fi
+  done
+  if [[ -e "$directory/run/php-fpm.sock" || -L "$directory/run/php-fpm.sock" ]]; then
+    [[ -S "$directory/run/php-fpm.sock" && ! -L "$directory/run/php-fpm.sock" && -O "$directory/run/php-fpm.sock" ]] || return 1
+  fi
   if [[ -f "$directory/compose.yaml" ]]; then
     hash="$(sha256sum -- "$directory/compose.yaml")" || return 1
     hash="${hash%% *}"
@@ -74,7 +94,7 @@ reinstall_check_runtime() (
 # Require the exact database container, its Compose working directory, its named
 # volume and default network. An orphaned volume alone cannot prove ownership.
 reinstall_check_resources() {
-  local name="$1" directory="$2" ids id actual volumes networks
+  local name="$1" directory="$2" ids id actual volumes networks candidate db_id='' backend_id='' endpoint
   local volume="${name}_db-data" network="${name}_default"
   ids="$(docker_install_command "$DOCKER_ACCESS" ps -a --no-trunc --filter "label=com.docker.compose.project=$name" --format '{{.ID}}')" || return 1
   if [[ -z "$ids" ]]; then
@@ -82,10 +102,24 @@ reinstall_check_resources() {
     printf '%s\n' absent
     return 0
   fi
-  [[ "$ids" =~ ^[0-9a-f]{64}$ && -f "$directory/compose.yaml" ]] || return 1
-  id="$ids"
-  actual="$(docker_install_command "$DOCKER_ACCESS" container inspect --format '{{index .Config.Labels "com.docker.compose.project"}}|{{index .Config.Labels "com.docker.compose.service"}}|{{index .Config.Labels "com.docker.compose.project.working_dir"}}|{{index .Config.Labels "com.docker.compose.project.config_files"}}' "$id")" || return 1
-  [[ "$actual" == "$name|db|$directory|$directory/compose.yaml" ]] || return 1
+  [[ -f "$directory/compose.yaml" ]] || return 1
+  while IFS= read -r candidate; do
+    [[ "$candidate" =~ ^[0-9a-f]{64}$ ]] || return 1
+    actual="$(docker_install_command "$DOCKER_ACCESS" container inspect --format '{{index .Config.Labels "com.docker.compose.project"}}|{{index .Config.Labels "com.docker.compose.service"}}|{{index .Config.Labels "com.docker.compose.project.working_dir"}}|{{index .Config.Labels "com.docker.compose.project.config_files"}}' "$candidate")" || return 1
+    if [[ "$actual" == "$name|db|$directory|$directory/compose.yaml" && -z "$db_id" ]]; then
+      db_id="$candidate"
+    elif [[ "$actual" == "$name|backend|$directory|$directory/compose.yaml,$directory/compose.backend.yaml" && -z "$backend_id" && -f "$directory/compose.backend.yaml" ]]; then
+      backend_id="$candidate"
+      actual="$(docker_install_command "$DOCKER_ACCESS" container inspect --format '{{range .Mounts}}{{if eq .Type "volume"}}{{println .Name}}{{end}}{{end}}' "$candidate")" || return 1
+      [[ -z "$actual" ]] || return 1
+      actual="$(docker_install_command "$DOCKER_ACCESS" container inspect --format '{{range $name, $network := .NetworkSettings.Networks}}{{println $name}}{{end}}' "$candidate")" || return 1
+      [[ "$actual" == "$network" ]] || return 1
+    else
+      return 1
+    fi
+  done <<< "$ids"
+  [[ -n "$db_id" ]] || return 1
+  id="$db_id"
   actual="$(docker_install_command "$DOCKER_ACCESS" container inspect --format '{{range .Mounts}}{{if eq .Type "volume"}}{{println .Name}}{{end}}{{end}}' "$id")" || return 1
   [[ "$actual" == "$volume" ]] || return 1
   actual="$(docker_install_command "$DOCKER_ACCESS" container inspect --format '{{range $name, $network := .NetworkSettings.Networks}}{{println $name}}{{end}}' "$id")" || return 1
@@ -100,8 +134,14 @@ reinstall_check_resources() {
   actual="$(docker_install_command "$DOCKER_ACCESS" ps -a --no-trunc --filter "volume=$volume" --format '{{.ID}}')" || return 1
   [[ "$actual" == "$id" ]] || return 1
   actual="$(docker_install_command "$DOCKER_ACCESS" network inspect --format '{{range $id, $container := .Containers}}{{println $id}}{{end}}' "$network")" || return 1
-  [[ -z "$actual" || "$actual" == "$id" ]] || return 1
-  printf '%s\n' present
+  while IFS= read -r endpoint; do
+    [[ -z "$endpoint" || "$endpoint" == "$id" || ( -n "$backend_id" && "$endpoint" == "$backend_id" ) ]] || return 1
+  done <<< "$actual"
+  if [[ -n "$backend_id" ]]; then
+    printf 'present:%s\n' "$backend_id"
+  else
+    printf '%s\n' present
+  fi
 }
 
 # Only called after explicit confirmation. Preserve the instance directory,
@@ -111,13 +151,21 @@ database_reinstall() (
   local name="$1" directory="$2" root="$3" approval="$4" state file
   [[ "$approval" == "$name" ]] || return 1
   [[ "$(sha256sum -- "$root/compose.yaml" | cut -d ' ' -f1)" == 4afd8f0d071e5a3b0626808b8858816ac18092360b3fdc3b8060637546717a0d ]] || {
-    printf '%s\n' 'Clean reinstall supports only the DB-only Compose template.' >&2; return 1
+    printf '%s\n' 'Clean reinstall does not recognize this database Compose template.' >&2; return 1
   }
   if ! reinstall_check_runtime "$name" "$directory" "$root"; then
-    printf '%s\n' 'Clean reinstall refused: runtime identity or DB-only configuration could not be verified.' >&2; return 1
+    printf '%s\n' 'Clean reinstall refused: runtime identity or infrastructure configuration could not be verified.' >&2; return 1
   fi
   if ! state="$(reinstall_check_resources "$name" "$directory")"; then
     printf '%s\n' 'Clean reinstall refused: Docker resource ownership could not be verified.' >&2; return 1
+  fi
+  if [[ "$state" == present:* ]]; then
+    # The backend has no named volumes; remove only the container whose
+    # Compose project, service, config files and network were verified.
+    if ! docker_install_command "$DOCKER_ACCESS" container rm -f "${state#present:}"; then
+      printf '%s\n' 'Backend removal failed.' >&2; return 1
+    fi
+    state=present
   fi
   if [[ "$state" == present ]]; then
     if ! database_compose "$name" "$directory" down --volumes; then
@@ -125,12 +173,17 @@ database_reinstall() (
     fi
   fi
   database_check_project "$name" || return 1
-  # Only generated database artifacts are replaced; keep instance.conf and secrets.
-  for file in database.ready database.log compose.yaml .env; do
+  # Only generated infrastructure artifacts are replaced; keep instance.conf and secrets.
+  for file in database.ready database.log compose.yaml .env backend.ready backend.log backend.env compose.backend.yaml; do
     if [[ -e "$directory/$file" || -L "$directory/$file" ]]; then
       [[ -f "$directory/$file" && ! -L "$directory/$file" && -O "$directory/$file" ]] || return 1
       rm -- "$directory/$file" || return 1
     fi
   done
+  file="$directory/run/php-fpm.sock"
+  if [[ -e "$file" || -L "$file" ]]; then
+    [[ -S "$file" && ! -L "$file" && -O "$file" ]] || return 1
+    rm -- "$file" || return 1
+  fi
   database_install "$name" "$directory" "$root"
 )

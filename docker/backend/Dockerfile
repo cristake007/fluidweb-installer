@@ -8,3 +8,5 @@ RUN apt-get update \
 COPY --from=composer:2.11.4 /usr/bin/composer /usr/local/bin/composer
 
 WORKDIR /app
+
+COPY pool.conf /usr/local/etc/php-fpm.d/zz-fluidweb.conf

@@ -1,0 +1,40 @@
+services:
+  backend:
+    build:
+      context: ${FLUIDWEB_BACKEND_BUILD:?FLUIDWEB_BACKEND_BUILD is required}
+    user: "${FLUIDWEB_BACKEND_UID:?}:${FLUIDWEB_BACKEND_GID:?}"
+    restart: unless-stopped
+    working_dir: /app
+    environment:
+      APP_ENV: dev
+      APP_DEBUG: "1"
+      HOME: /tmp
+      COMPOSER_HOME: /tmp/composer
+    volumes:
+      - type: bind
+        source: ${FLUIDWEB_BACKEND_SOURCE:?FLUIDWEB_BACKEND_SOURCE is required}
+        target: /app
+      - type: bind
+        source: ./backend-vendor
+        target: /app/vendor
+      - type: bind
+        source: ./backend-var
+        target: /app/var
+      - type: bind
+        source: ./run
+        target: /run/fluidweb
+    secrets:
+      - database-password
+      - app-secret
+    healthcheck:
+      test: ["CMD", "php", "-r", "$$s=@stream_socket_client('unix:///run/fluidweb/php-fpm.sock'); exit(is_resource($$s)?0:1);"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+secrets:
+  database-password:
+    file: ./secrets/database-password
+  app-secret:
+    file: ./secrets/app-secret

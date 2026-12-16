@@ -119,3 +119,7 @@ Configurația runtime `.env` conține selecția exactă `POSTGRES_IMAGE=postgres
 ## Revizie acceptată — Runtime și distribuție (2026-12-16)
 
 [Runtime și distribuție](runtime-distribution.md) este contractul curent pentru topologie, nomenclatură, versiuni, publicarea fișierelor statice și modelul EspoCRM 10. Descrierile istorice ale etapelor installerului nu sunt specificații pentru topologia finală. Validarea reală raportată de product owner: instalare PostgreSQL 18.7 și Clean reinstall v1, container healthy, autentificare și schemă goală verificate. Persistența la restart și locking-ul concurent rămân de demonstrat.
+
+### Clean reinstall — clarificare de scop
+
+Clean reinstall este reinstalarea aplicației complete în Development, nu o operațiune separată de resetare a bazei de date. Versiunea DB-only a fost un increment temporar de test; Backend și toate etapele ulterioare se integrează în același flux incremental. Instalarea și reinstalarea backendului se execută din install.sh, fără comenzi Docker manuale. Backendul Production nu se construiește pe host.
