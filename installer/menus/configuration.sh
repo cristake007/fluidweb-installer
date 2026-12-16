@@ -3,7 +3,7 @@
 # Sourced by admin_menu.sh; do not execute directly.
 
 new_installation_flow() {
-  local mode name directory port domain url default_port choice error
+  local mode name directory port domain url default_port choice error access_mode
   ui_screen 'New Installation / Environment' ''
   printf '%s\n\n' 'Select the environment to configure.'
   menu_select mode development \
@@ -11,7 +11,7 @@ new_installation_flow() {
     'production|Production - versioned release' 'back|Back' || return 0
   case "$mode" in
     back) return 0 ;;
-    development) mode=Development; default_port=8080; domain=fluidweb.localhost ;;
+    development) mode=Development; default_port=8080; domain='' ;;
     production) mode=Production; default_port=8081; domain='' ;;
   esac
   name="$(instance_slot_name "$mode")" || return 0
@@ -26,14 +26,33 @@ new_installation_flow() {
     ui_screen "New Installation / $mode / Configuration" ''
     printf '%s\n\n' 'Press Enter to accept a default; type :back in any field to go back.'
     printf '%-22s %s\n\n' 'Instance:' "$name" 'Runtime directory:' "$directory"
-    ui_field domain 'Domain or VPS IPv4 (Development)' "$domain" || return 0
-    if ! valid_instance_host "$mode" "$domain"; then
-      echo_error 'Enter a domain or (Development only) an IPv4 address, without scheme, path or port.'
-      domain=''
-      pause
-      continue
+    if [[ "$mode" == Development ]]; then
+      menu_select access_mode local \
+        'local|Localhost (local access only)' \
+        'public|Public IP (automatic detection)' 'back|Back' || return 0
+      case "$access_mode" in
+        back) return 0 ;;
+        local) domain=127.0.0.1 ;;
+        public)
+          echo_info 'Detecting public IPv4 address...'
+          if ! domain="$(instance_public_ipv4 2>&1)"; then
+            echo_error 'Public IPv4 detection failed. Check outbound HTTPS and curl/wget availability.'
+            if [[ -n "$domain" ]]; then printf '%s\n' "$domain"; fi
+            pause; continue
+          fi
+          echo_info "Detected public IPv4: $domain"
+          ;;
+      esac
+    else
+      access_mode=domain
+      ui_field domain 'Production domain' "$domain" || return 0
+      if ! valid_domain "$domain"; then
+        echo_error 'Enter a domain without scheme, path or port.'
+        domain=''
+        pause; continue
+      fi
+      domain="${domain,,}"
     fi
-    domain="${domain,,}"
     # Refresh the suggestion immediately before prompting, not from stale inventory.
     if [[ -z "$port" ]] || ! requirements_port "$port"; then
       if ! port="$(requirements_find_free_port "$default_port")"; then
@@ -61,10 +80,13 @@ new_installation_flow() {
     fi
     ui_screen "New Installation / $mode / Review" ''
     printf '%-22s %s\n' 'Environment:' "$mode" 'Instance:' "$name" \
-      'Runtime directory:' "$directory" 'Domain:' "$domain" \
+      'Runtime directory:' "$directory" 'Access mode:' "$access_mode" 'Address:' "$domain" \
       'Frontend upstream:' "127.0.0.1:$port" 'Application URL:' "$url" \
       'Reverse proxy:' 'Nginx (host)' 'Database:' 'PostgreSQL 18.7 (internal)' \
       'Backend:' 'Java / Open Liberty' 'Frontend:' 'Angular CLI (default welcome page)'
+    if [[ "$access_mode" == public ]]; then
+      echo_info 'Public Development HTTP: allow port 80 in the firewall only for intended testers.'
+    fi
     printf '\n%s\n\n' 'Install prepares host dependencies and the currently implemented infrastructure; the application schema is not initialized yet.'
     menu_select choice install \
       'install|Install' 'edit|Edit configuration' 'back|Back' || return 0

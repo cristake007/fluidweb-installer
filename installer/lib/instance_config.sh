@@ -49,6 +49,47 @@ valid_instance_host() {
   done
 }
 
+# Public-IP lookup is opt-in (Public IP mode), over HTTPS. Never infer the
+# public address from Docker interfaces or private addresses on a NAT host.
+valid_public_ipv4() {
+  local address="$1" a b c d
+  [[ "$address" =~ ^(0|[1-9][0-9]{0,2})(\.(0|[1-9][0-9]{0,2})){3}$ ]] || return 1
+  valid_instance_host Development "$address" || return 1
+  IFS=. read -r a b c d <<< "$address"
+  # Reject private, loopback, link-local, carrier NAT, documentation,
+  # benchmark, multicast and reserved ranges.
+  (( a > 0 && a < 224 && a != 10 && a != 127 )) || return 1
+  (( !(a == 100 && b >= 64 && b <= 127) &&
+     !(a == 169 && b == 254) &&
+     !(a == 172 && b >= 16 && b <= 31) &&
+     !(a == 192 && b == 168) &&
+     !(a == 192 && b == 0 && (c == 0 || c == 2)) &&
+     !(a == 198 && (b == 18 || b == 19)) &&
+     !(a == 198 && b == 51 && c == 100) &&
+     !(a == 203 && b == 0 && c == 113) ))
+}
+
+instance_public_ipv4() {
+  local address=''
+  if type -P curl >/dev/null 2>&1; then
+    address="$(curl --ipv4 --fail --silent --show-error --connect-timeout 5 --max-time 10 --noproxy '*' https://api.ipify.org)" || return 1
+  elif type -P wget >/dev/null 2>&1; then
+    address="$(wget -4 -q -O - --no-proxy --timeout=10 --tries=1 https://api.ipify.org)" || return 1
+  else
+    printf '%s\n' 'Public IP detection requires curl or wget on the host.' >&2
+    return 1
+  fi
+  valid_public_ipv4 "$address" || return 1
+  printf '%s\n' "$address"
+}
+
+instance_is_local_host() {
+  case "$1" in
+    localhost|127.0.0.1|*.localhost) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 # Inspect only the selected instance directory, including hidden files.
 instance_check_runtime_target() (
   local directory="$1"

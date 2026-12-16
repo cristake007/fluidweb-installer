@@ -8,7 +8,7 @@ nginx_backend_port() {
 }
 
 nginx_render() {
-  local name="$1" directory="$2" root="$3" domain frontend backend
+  local name="$1" directory="$2" root="$3" domain frontend backend access_rules=""
   [[ "$name" =~ ^[a-z][a-z0-9_-]{1,62}$ ]] || return 1
   domain="$(instance_conf_value "$directory/instance.conf" DOMAIN)" || return 1
   valid_instance_host Development "$domain" || return 1
@@ -16,7 +16,10 @@ nginx_render() {
   [[ "$frontend" =~ ^[1-9][0-9]{0,4}$ ]] && (( frontend >= 1024 && frontend <= 65535 )) || return 1
   backend="$(nginx_backend_port "$directory")" || return 1
   [[ "$frontend" != "$backend" ]] || return 1
-  sed -e "s/__FLUIDWEB_INSTANCE__/$name/g" -e "s/__FLUIDWEB_DOMAIN__/$domain/g" \
+  if instance_is_local_host "$domain"; then
+    access_rules='allow 127.0.0.1; allow ::1; deny all;'
+  fi
+  sed -e "s/__ACCESS_RULES__/$access_rules/g" -e "s/__FLUIDWEB_INSTANCE__/$name/g" -e "s/__FLUIDWEB_DOMAIN__/$domain/g" \
       -e "s/__FRONTEND_PORT__/$frontend/g" -e "s/__BACKEND_PORT__/$backend/g" \
       "$root/installer/templates/nginx/fluidweb.conf.template"
 }
