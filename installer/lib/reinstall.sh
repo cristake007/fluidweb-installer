@@ -28,6 +28,8 @@ instance_discover() (
 
 reinstall_check_runtime() (
   local name="$1" directory="$2" root="$3" file value ancestor hash
+  local environment="${4:-Development}"
+  [[ "$environment" == Development || "$environment" == Production ]] || return 1
   [[ "$name" =~ ^[a-z][a-z0-9_-]{1,62}$ && "${directory##*/}" == "$name" ]] || return 1
   [[ -d "$directory" && ! -L "$directory" && -O "$directory" && -w "$directory" ]] || return 1
   [[ "$(realpath -e -- "$directory")" == "$directory" ]] || return 1
@@ -39,7 +41,7 @@ reinstall_check_runtime() (
     ancestor="${ancestor%/*}"; ancestor="${ancestor:-/}"
   done
   file="$directory/instance.conf"
-  for value in 'FORMAT_VERSION=1' 'STATE=prepared' 'ENVIRONMENT=Development' "INSTANCE_NAME=$name" "COMPOSE_PROJECT_NAME=$name" 'COMPOSE_FILE=compose.yaml' 'DATABASE_HOST=db' 'DATABASE_PORT=5432' 'DATABASE_NAME=fluidweb' 'DATABASE_USER=fluidweb' 'DATABASE_PASSWORD_FILE=secrets/database-password' 'DATABASE_ADMIN_PASSWORD_FILE=secrets/postgres-admin-password' 'APP_SECRET_FILE=secrets/app-secret'; do
+  for value in 'FORMAT_VERSION=1' 'STATE=prepared' "ENVIRONMENT=$environment" "INSTANCE_NAME=$name" "COMPOSE_PROJECT_NAME=$name" 'COMPOSE_FILE=compose.yaml' 'DATABASE_HOST=db' 'DATABASE_PORT=5432' 'DATABASE_NAME=fluidweb' 'DATABASE_USER=fluidweb' 'DATABASE_PASSWORD_FILE=secrets/database-password' 'DATABASE_ADMIN_PASSWORD_FILE=secrets/postgres-admin-password' 'APP_SECRET_FILE=secrets/app-secret'; do
     [[ "$(instance_conf_value "$file" "${value%%=*}")" == "${value#*=}" ]] || return 1
   done
   [[ -d "$directory/secrets" && ! -L "$directory/secrets" && -O "$directory/secrets" ]] || return 1

@@ -15,6 +15,7 @@ source "$SCRIPT_DIR/lib/frontend.sh"
 source "$SCRIPT_DIR/lib/nginx.sh"
 source "$SCRIPT_DIR/lib/reinstall.sh"
 source "$SCRIPT_DIR/lib/lifecycle.sh"
+source "$SCRIPT_DIR/lib/uninstall.sh"
 
 source "$SCRIPT_DIR/menus/installation.sh"
 source "$SCRIPT_DIR/menus/configuration.sh"

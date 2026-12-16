@@ -147,14 +147,14 @@ installation_prepare() {
 
 # Nginx host changes require explicit authorization for a standard operator.
 approve_nginx_access() {
-  local choice
+  local choice message="${1:-Approve installing or updating the instance Nginx vhost on port 80.}"
   (( EUID != 0 )) || return 0
   if [[ ! -t 0 || ! -t 1 ]] || ! type -P sudo >/dev/null 2>&1; then
     echo_error 'Nginx configuration requires interactive sudo approval.'
     return 1
   fi
   ui_screen 'Installation / Nginx access' ''
-  echo_info 'Approve installing or updating the instance Nginx vhost on port 80.'
+  echo_info "$message"
   menu_select choice back 'sudo|Use sudo for Nginx' 'back|Cancel' || return 1
   [[ "$choice" == sudo ]] && sudo -v
 }

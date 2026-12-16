@@ -56,6 +56,67 @@ instance_lifecycle_action() {
   pause
 }
 
+uninstall_action() {
+  local name="$1" directory="$2" environment="$3" root ids choice confirmation='' source_confirmation='' error
+  root="$(realpath -e -- "$SCRIPT_DIR/..")" || return 0
+  ui_screen "Manage / $name / Uninstall" ''
+  if ! select_docker_access; then pause; return 0; fi
+  if [[ -e "/etc/nginx/conf.d/fluidweb-$name.conf" || -L "/etc/nginx/conf.d/fluidweb-$name.conf" ]]; then
+    if ! approve_nginx_access 'Approve removal of the instance Nginx vhost.'; then pause; return 0; fi
+    ui_screen "Manage / $name / Uninstall" ''
+  fi
+  if ! ids="$(uninstall_check_instance "$name" "$directory" "$root" "$environment" 2>&1)"; then
+    echo_error "${ids:-Instance could not be verified. No changes were made.}"
+    pause; return 0
+  fi
+  printf '%-22s %s\n' 'Instance:' "$name" 'Runtime directory:' "$directory" 'Source checkout:' "$root"
+  echo_error 'Uninstall permanently deletes the selected containers, database volume, network, runtime files, secrets and logs.'
+  printf '%s\n\n' 'Shared images, Docker, Nginx and host packages are retained.'
+  menu_select choice back 'instance|Uninstall instance only' 'full|Uninstall instance and source checkout' 'back|Cancel' || return 0
+  [[ "$choice" != back ]] || return 0
+  if [[ "$choice" == full ]]; then
+    if ! error="$(uninstall_check_checkout "$root" "$directory" "$ids" 2>&1)"; then
+      echo_error "${error:-Source checkout cannot be safely removed. No changes were made.}"
+      pause; return 0
+    fi
+    echo_error 'Source deletion includes Git history, local changes and untracked files. Check that no other custom-path installation needs this checkout.'
+  fi
+  ui_field confirmation "Type $name to confirm" '' || return 0
+  [[ "$confirmation" == "$name" ]] || { echo_info 'Uninstall canceled.'; pause; return 0; }
+  if [[ "$choice" == full ]]; then
+    ui_field source_confirmation "Type the full source path $root to confirm" '' || return 0
+    [[ "$source_confirmation" == "$root" ]] || { echo_info 'Uninstall canceled.'; pause; return 0; }
+    ui_progress_init 'Uninstall instance' 'Remove source checkout'
+  else
+    ui_progress_init 'Uninstall instance'
+  fi
+  ui_progress_update 0 RUNNING
+  if ! ui_progress_capture error 0 uninstall_instance "$name" "$directory" "$root" "$environment" "$confirmation"; then
+    ui_progress_update 0 FAILED
+    ui_progress_end
+    echo_error "${error:-Uninstall interrupted. Inspect remaining resources before retrying.}"
+    pause; return 0
+  fi
+  ui_progress_update 0 OK
+  if [[ "$choice" == full ]]; then
+    ui_progress_update 1 RUNNING
+    if ! ui_progress_capture error 1 uninstall_checkout "$root" "$directory" "$source_confirmation"; then
+      ui_progress_update 1 FAILED
+      ui_progress_end
+      echo_error "${error:-Instance removed, but source checkout could not be removed completely.}"
+      pause; return 0
+    fi
+    ui_progress_update 1 OK
+    ui_progress_end
+    echo_success 'Instance and source checkout removed. Installer will exit.'
+    pause
+    exit 0
+  fi
+  ui_progress_end
+  echo_success 'Instance removed.'
+  pause
+}
+
 instance_action() {
   local action="$1" instance="$2" environment="$3" directory="$4" choice rc
   if [[ "$action" == 'Clean reinstall' ]]; then
@@ -67,6 +128,9 @@ instance_action() {
     return 0
   fi
   case "$action" in
+    Uninstall)
+      uninstall_action "$instance" "$directory" "$environment"
+      return 0 ;;
     Start|Stop|Restart)
       instance_lifecycle_action "$action" "$instance" "$directory" "$environment"
       return 0 ;;
@@ -80,9 +144,6 @@ instance_action() {
         'backup|Create backup (preview)' 'restore|Restore backup (preview)' 'back|Back' || return 0
       if [[ "$choice" != back ]]; then ui_preview_action; fi
       return 0 ;;
-    'Uninstall')
-      echo_info 'Future destructive operations will require explicit instance identification and confirmation.'
-      ;;
   esac
   printf 'Selected operation: %s\nInstance: %s\n\n' "$action" "$instance"
   menu_select choice back 'confirm|Confirm (preview only)' 'back|Cancel' || return 0
@@ -109,7 +170,9 @@ manage_instance() {
       backup) instance_action 'Backup & restore' "$instance" "$environment" "$directory" ;;
       update) instance_action 'Update' "$instance" "$environment" "$directory" ;;
       reinstall) instance_action 'Clean reinstall' "$instance" "$environment" "$directory" ;;
-      uninstall) instance_action 'Uninstall' "$instance" "$environment" "$directory" ;;
+      uninstall)
+        instance_action 'Uninstall' "$instance" "$environment" "$directory"
+        [[ -d "$directory" ]] || return 0 ;;
       back) return 0 ;;
     esac
   done
