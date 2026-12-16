@@ -37,4 +37,29 @@ instance_prepare Production fluidweb-prod "$fixture/prod" APP.EXAMPLE.COM 8080 "
 grep -qx 'DOMAIN=app.example.com' "$fixture/prod/instance.conf"
 if instance_validate Development fluidweb-dev "$fixture/bad" https://bad.example 8080 "$fixture/repo" 2>/dev/null; then exit 1; fi
 [[ ! -e "$fixture/busy" && ! -e "$fixture/bad-port" && ! -e "$fixture/bad" ]]
+# An existing empty directory is valid; sibling instances do not block it.
+mkdir -p "$fixture/runtime/empty" "$fixture/runtime/other-instance"
+printf '%s\n' 'keep' > "$fixture/runtime/other-instance/data"
+instance_validate Development fluidweb-empty "$fixture/runtime/empty" fluidweb.localhost 8080 "$fixture/repo"
+instance_prepare Development fluidweb-empty "$fixture/runtime/empty" fluidweb.localhost 8080 "$fixture/repo"
+[[ "$(stat -c %a "$fixture/runtime/empty")" == 700 ]]
+[[ -f "$fixture/runtime/empty/instance.conf" ]]
+[[ "$(cat "$fixture/runtime/other-instance/data")" == keep ]]
+# Nonempty directories (including hidden files) are never adopted or modified.
+mkdir "$fixture/nonempty" "$fixture/hidden" "$fixture/with-subdir"
+printf '%s\n' 'keep' > "$fixture/nonempty/file"
+printf '%s\n' 'keep' > "$fixture/hidden/.old-config"
+mkdir "$fixture/with-subdir/child"
+for path in "$fixture/nonempty" "$fixture/hidden" "$fixture/with-subdir"; do
+  if error="$(instance_prepare Development fluidweb-dev "$path" fluidweb.localhost 8080 "$fixture/repo" 2>&1)"; then exit 1; fi
+  [[ "$error" == *'Runtime directory is not empty:'* ]]
+  [[ ! -e "$path/secrets" && ! -e "$path/instance.conf" ]]
+done
+[[ "$(cat "$fixture/nonempty/file")" == keep && "$(cat "$fixture/hidden/.old-config")" == keep ]]
+ln -s "$fixture/runtime" "$fixture/runtime-link"
+if instance_validate Development fluidweb-dev "$fixture/runtime-link" fluidweb.localhost 8080 "$fixture/repo" 2>/dev/null; then exit 1; fi
+# The parent Git worktree protection still applies when the target is empty.
+mkdir "$fixture/other-git/empty"
+if error="$(instance_validate Development fluidweb-dev "$fixture/other-git/empty" fluidweb.localhost 8080 "$fixture/repo" 2>&1)"; then exit 1; fi
+[[ "$error" == *"$fixture/other-git"* ]]
 printf '%s\n' 'Instance configuration tests passed.'
