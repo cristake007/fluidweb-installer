@@ -58,6 +58,7 @@ instance_lifecycle_action() {
 
 uninstall_action() {
   local name="$1" directory="$2" environment="$3" root ids choice confirmation='' source_confirmation='' error
+  local -a uninstall_options=('instance|Uninstall instance only')
   root="$(realpath -e -- "$SCRIPT_DIR/..")" || return 0
   ui_screen "Manage / $name / Uninstall" ''
   if ! select_docker_access; then pause; return 0; fi
@@ -72,7 +73,16 @@ uninstall_action() {
   printf '%-22s %s\n' 'Instance:' "$name" 'Runtime directory:' "$directory" 'Source checkout:' "$root"
   echo_error 'Uninstall permanently deletes the selected containers, database volume, network, runtime files, secrets and logs.'
   printf '%s\n\n' 'Shared images, Docker, Nginx and host packages are retained.'
-  menu_select choice back 'instance|Uninstall instance only' 'full|Uninstall instance and source checkout' 'back|Cancel' || return 0
+  # Shared sources are not part of an individual instance. Offer removal only
+  # when the existing checkout safety checks permit it.
+  if uninstall_check_checkout "$root" "$directory" "$ids" >/dev/null 2>&1; then
+    uninstall_options+=('full|Uninstall instance and source checkout')
+  else
+    echo_info 'Source checkout will be retained (shared or not eligible for removal).'
+    printf '\n'
+  fi
+  uninstall_options+=('back|Cancel')
+  menu_select choice back "${uninstall_options[@]}" || return 0
   [[ "$choice" != back ]] || return 0
   if [[ "$choice" == full ]]; then
     if ! error="$(uninstall_check_checkout "$root" "$directory" "$ids" 2>&1)"; then
