@@ -145,9 +145,12 @@ instance_action() {
       instance_lifecycle_action "$action" "$instance" "$directory" "$environment"
       return 0 ;;
   esac
+  if [[ "$action" == 'View logs' ]]; then
+    instance_logs_action "$instance" "$directory" "$environment"
+    return 0
+  fi
   ui_screen "Manage / $instance / $action"
   case "$action" in
-    'View logs') echo_note 'Log viewer is not implemented yet.'; pause; return 0 ;;
     'Health check') echo_note 'Instance health check is not implemented yet.'; pause; return 0 ;;
     'Backup & restore')
       menu_select choice back \
