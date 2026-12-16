@@ -292,7 +292,7 @@ ui_progress_update() {
     *) return 2 ;;
   esac
   UI_PROGRESS_STATES[_p_index]="$_p_next"
-  ui_session_event "$_p_next" "${UI_PROGRESS_LABELS[_p_index]}: $_p_next"
+  ui_session_event "$_p_next" "${UI_PROGRESS_LABELS[_p_index]}"
   ui_progress_row _p_line "${UI_PROGRESS_LABELS[_p_index]}" "$_p_next"
   if (( UI_PROGRESS_INLINE )); then
     _p_offset=$(( ${#UI_PROGRESS_LABELS[@]} - _p_index ))

@@ -481,7 +481,7 @@ main() {
     fi
     menu_select choice new \
       'new|New installation' 'manage|Manage installations' \
-      'requirements|System requirements' 'diagnostics|Diagnostics' 'back|Exit' || return 0
+      'requirements|System requirements' 'diagnostics|Diagnostics' 'history|Session log' 'back|Exit' || return 0
     case "$choice" in
       new)
         # Capture child status without suppressing errexit inside the child.
@@ -498,6 +498,7 @@ main() {
       manage) manage_installations ;;
       requirements) show_requirements ;;
       diagnostics) show_diagnostics ;;
+      history) ui_session_history ;;
       back) return 0 ;;
     esac
   done
