@@ -136,22 +136,31 @@ new_installation() {
   done
 }
 
+show_requirement_rows() {
+  local report="$1" label status detail color
+  while IFS=$'\t' read -r label status detail; do
+    case "$label" in
+      Bash|Privileges) continue ;;
+    esac
+    case "$status" in
+      OK|FOUND) color="$GREEN" ;;
+      MISSING|UNKNOWN|PENDING) color="$YELLOW" ;;
+      UNSUPPORTED) color="$RED" ;;
+      *) color="$NC" ;;
+    esac
+    printf '%-23s %b%-13s%b %s\n' "$label" "$color" "[$status]" "$NC" "$detail"
+  done <<< "$report"
+}
+
 show_requirements() {
-  local choice report label status detail color
+  local choice
   while true; do
-    ui_screen 'System Requirements' 'HOST INVENTORY | Read-only checks'
-    report="$(requirements_collect)"
-    while IFS=$'\t' read -r label status detail; do
-      case "$status" in
-        OK|FOUND) color="$GREEN" ;;
-        MISSING|UNKNOWN|PENDING) color="$YELLOW" ;;
-        UNSUPPORTED) color="$RED" ;;
-        *) color="$NC" ;;
-      esac
-      printf '%-23s %b%-13s%b %s\n' "$label" "$color" "[$status]" "$NC" "$detail"
-    done <<< "$report"
-    printf '\n%s\n' 'Inventory only. Installation readiness and supported versions are not certified.'
-    printf '%s\n\n' 'No packages were installed, no sudo requested, and no system configuration changed.'
+    ui_screen 'System Requirements' ''
+    printf '%b%s%b\n\n' "$UI_BOLD" 'System Requirements' "$NC"
+    show_requirement_rows "$(requirements_collect_system)"
+    printf '\n%b%s%b\n\n' "$UI_BOLD" 'Host Dependencies' "$NC"
+    show_requirement_rows "$(requirements_collect_dependencies)"
+    printf '\n'
     menu_select choice back 'check|Refresh checks' 'back|Back' || return 0
     [[ "$choice" != back ]] || return 0
   done

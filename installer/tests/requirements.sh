@@ -5,14 +5,19 @@ source "$ROOT/installer/lib/requirements.sh"
 assert_contains() {
   [[ "$1" == *"$2"* ]] || { printf 'Missing output: %s\n' "$2" >&2; exit 1; }
 }
-report="$(requirements_collect)"
+system_report="$(requirements_collect_system)"
+dependency_report="$(requirements_collect_dependencies)"
 for label in 'Operating system' Kernel Architecture CPU Memory 'Disk space' \
-  'Runtime path access' Bash Privileges 'Docker CLI' 'Docker Compose' 'Nginx (host)' \
-  'Docker daemon' 'Network and ports'; do
-  assert_contains "$report" "$label"$'\t'
+  'Runtime path access' Bash Privileges 'Network and ports'; do
+  assert_contains "$system_report" "$label"$'\t'
 done
-assert_contains "$report" $'Docker daemon\tPENDING\t'
-assert_contains "$report" $'Network and ports\tPENDING\t'
+for label in 'Docker CLI' 'Docker Compose' 'Nginx (host)' 'Docker daemon'; do
+  assert_contains "$dependency_report" "$label"$'\t'
+done
+assert_contains "$system_report" $'Network and ports\tPENDING\t'
+assert_contains "$dependency_report" $'Docker daemon\tPENDING\t'
+[[ "$system_report" != *$'Docker CLI\t'* ]]
+[[ "$dependency_report" != *$'Operating system\t'* ]]
 # Version checks: isolated fake commands, not real services.
 fixture="$(mktemp -d)"
 trap 'rm -rf -- "$fixture"' EXIT

@@ -85,8 +85,8 @@ requirements_disk() {
   fi
 }
 
-requirements_collect() {
-  local kernel architecture release os cores base nginx
+requirements_collect_system() {
+  local kernel architecture release os cores base
   kernel="$(uname -s 2>/dev/null || true)"
   architecture="$(uname -m 2>/dev/null || true)"
   release="$(uname -r 2>/dev/null || true)"
@@ -125,6 +125,11 @@ requirements_collect() {
     requirements_emit 'Privileges' INFO "UID $EUID; sudo not found"
   fi
 
+  requirements_emit 'Network and ports' PENDING 'Checked after instance configuration is selected'
+}
+
+requirements_collect_dependencies() {
+  local nginx
   requirements_tool 'Docker CLI' docker --version
   if type -P docker >/dev/null 2>&1; then
     requirements_tool 'Docker Compose' docker compose version --short
@@ -135,5 +140,4 @@ requirements_collect() {
   if [[ -z "$nginx" && -x /usr/sbin/nginx ]]; then nginx=/usr/sbin/nginx; fi
   requirements_tool 'Nginx (host)' "${nginx:-nginx}" -v
   requirements_emit 'Docker daemon' PENDING 'Service/access verification in host dependencies step'
-  requirements_emit 'Network and ports' PENDING 'Checked after instance configuration is selected'
 }

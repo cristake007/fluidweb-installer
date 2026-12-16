@@ -30,7 +30,7 @@ ui_header_line() {
 }
 
 ui_screen() {
-  local section="$1" banner="${2:-UI PREVIEW | Sample data only | No system changes}"
+  local section="$1" banner="${2-UI PREVIEW | Sample data only | No system changes}"
   if (( UI_ALTERNATE )); then
     printf '\033[2J\033[H'
   fi
@@ -38,8 +38,10 @@ ui_screen() {
   ui_header_line 'FluidWeb Platform Manager' "$GREEN"
   ui_header_line "$section"
   printf '%b%s%b\n\n' "$CYAN" '============================================================' "$NC"
-  echo_info "$banner"
-  printf '\n'
+  if [[ -n "$banner" ]]; then
+    echo_info "$banner"
+    printf '\n'
+  fi
 }
 
 pause() {
