@@ -17,6 +17,7 @@
   database_install() { stage database "$@"; }
   backend_install() { stage backend "$@"; }
   frontend_install() { stage frontend "$@"; }
+  production_install() { stage production "$@"; }
   nginx_install() { stage nginx "$@"; }
   platform_health_check() { stage health "$@"; }
   # A separate empty slot per scenario, using real local metadata preparation.
@@ -39,8 +40,12 @@
     fi
   done
   out="$(installation_prepare Production team-prod "$fixture/team-prod" app.example.com 8121)"
-  assert_contains "$out" 'DATABASE PREPARATION COMPLETE'
-  assert_contains "$out" 'Production application image is not available yet.'
+  assert_contains "$out" 'ALPHA APPLICATION READY'
+  assert_contains "$out" 'http://127.0.0.1:8121'
+  grep -Fxq "production team-prod $fixture/team-prod $SCRIPT_DIR/.. ui_progress_report" "$fixture/stages"
+  out="$(failed_stage=production installation_prepare Production team-prod-fail "$fixture/team-prod-fail" app.example.com 8122)"
+  assert_contains "$out" 'Failed stage production'
+  assert_absent "$out" 'ALPHA APPLICATION READY'
   rc=0
   out="$(PACKAGE_PLAN=nginx prepare_host_dependencies Development <<< back)" || rc=$?
   [[ "$rc" == 130 ]]

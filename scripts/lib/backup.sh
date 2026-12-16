@@ -75,6 +75,11 @@ backup_verify_files() {
       config/secrets/database-password config/secrets/postgres-admin-password config/secrets/app-secret; do
     [[ -f "$path/$file" && -O "$path/$file" && ! -L "$path/$file" ]] || return 1
   done
+  if [[ "$environment" == Production && -f "$path/config/compose.production.yaml" ]]; then
+    for file in config/production.env config/secrets/production-database-password; do
+      [[ -f "$path/$file" && ! -L "$path/$file" ]] || return 1
+    done
+  fi
   [[ -d "$path/custom" && -s "$path/database.dump" &&
      "$(instance_conf_value "$path/manifest.conf" FORMAT_VERSION)" == 1 &&
      "$(instance_conf_value "$path/manifest.conf" INSTANCE_NAME)" == "$name" &&
@@ -147,7 +152,7 @@ backup_resume() {
 backup_copy_config() {
   local directory="$1" destination="$2" file
   mkdir -m 700 -- "$destination" "$destination/secrets" || return 1
-  for file in instance.conf compose.yaml .env compose.backend.yaml backend.env compose.frontend.yaml frontend.env nginx.conf; do
+  for file in instance.conf compose.yaml .env compose.backend.yaml backend.env compose.frontend.yaml frontend.env compose.production.yaml production.env nginx.conf; do
     [[ -e "$directory/$file" || -L "$directory/$file" ]] || continue
     [[ -f "$directory/$file" && ! -L "$directory/$file" && -O "$directory/$file" ]] || return 1
     cp -- "$directory/$file" "$destination/$file" || return 1
@@ -160,6 +165,10 @@ backup_copy_config() {
     cp -- "$directory/secrets/$file" "$destination/secrets/$file" || return 1
     chmod 600 -- "$destination/secrets/$file" || return 1
   done
+  if [[ -f "$directory/secrets/production-database-password" ]]; then
+    cp -- "$directory/secrets/production-database-password" "$destination/secrets/production-database-password" || return 1
+    chmod 600 -- "$destination/secrets/production-database-password" || return 1
+  fi
 }
 
 backup_create_bundle() (
@@ -192,6 +201,7 @@ backup_create_bundle() (
       if [[ -n "$changes" ]]; then dirty=yes; else dirty=no; fi
     fi
   fi
+  if [[ "$environment" == Production && -f "$directory/production.env" ]]; then release="$PRODUCTION_IMAGE"; fi
   echo 'Creating PostgreSQL dump...' >&2
   docker_install_command "$DOCKER_ACCESS" exec --user postgres "$db" \
     pg_dump --format=custom --lock-wait-timeout=10000 --dbname=fluidweb > "$stage/database.dump" || return 1
@@ -244,8 +254,8 @@ backup_verify() {
 backup_restore_compatible() {
   local directory="$1" path="$2" db="$3" file
   [[ "$(backup_image_id "$db")" == "$(instance_conf_value "$path/manifest.conf" DATABASE_IMAGE)" ]] || return 1
-  for file in instance.conf compose.yaml .env compose.backend.yaml backend.env compose.frontend.yaml frontend.env nginx.conf \
-      secrets/database-password secrets/postgres-admin-password secrets/app-secret; do
+  for file in instance.conf compose.yaml .env compose.backend.yaml backend.env compose.frontend.yaml frontend.env compose.production.yaml production.env nginx.conf \
+      secrets/database-password secrets/postgres-admin-password secrets/app-secret secrets/production-database-password; do
     if [[ -e "$directory/$file" || -L "$directory/$file" || -e "$path/config/$file" ]]; then
       [[ -f "$directory/$file" && ! -L "$directory/$file" && -O "$directory/$file" &&
          -f "$path/config/$file" ]] || return 1

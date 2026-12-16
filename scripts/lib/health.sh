@@ -31,6 +31,12 @@ health_frontend_http() {
   ' >/dev/null 2>&1
 }
 
+health_production_frontend_http() {
+  local response
+  response="$(docker_install_command "$DOCKER_ACCESS" exec "$1" curl -fsS --max-time 10 http://127.0.0.1:9080/ 2>/dev/null)" || return 1
+  [[ "$response" == *'<app-root'* ]]
+}
+
 health_nginx_vhost() {
   local name="$1" directory="$2" file="/etc/nginx/conf.d/fluidweb-$1.conf"
   [[ -f "$file" && ! -L "$file" && "$(stat -c %u -- "$file")" == 0 &&

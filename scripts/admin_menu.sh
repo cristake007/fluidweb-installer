@@ -13,6 +13,7 @@ source "$SCRIPT_DIR/lib/database.sh"
 source "$SCRIPT_DIR/lib/application.sh"
 source "$SCRIPT_DIR/lib/backend.sh"
 source "$SCRIPT_DIR/lib/frontend.sh"
+source "$SCRIPT_DIR/lib/production.sh"
 source "$SCRIPT_DIR/lib/nginx.sh"
 source "$SCRIPT_DIR/lib/reinstall.sh"
 source "$SCRIPT_DIR/lib/lifecycle.sh"
@@ -35,7 +36,7 @@ source "$SCRIPT_DIR/menus/main.sh"
 
 usage() {
   printf '%s\n' 'Usage: bash install.sh [--plain|--help]' \
-    'System requirements, host dependencies, instance configuration, PostgreSQL and Development backend.'
+    'System requirements, host dependencies, Development sources and the Production alpha image.'
 }
 
 case "${1:-}" in

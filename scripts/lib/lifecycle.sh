@@ -9,6 +9,9 @@ lifecycle_verified_ids() {
   [[ "$(instance_conf_value "$directory/instance.conf" INSTANCE_NAME)" == "$name" &&
      "$(instance_conf_value "$directory/instance.conf" COMPOSE_PROJECT_NAME)" == "$name" &&
      "$(instance_conf_value "$directory/instance.conf" ENVIRONMENT)" == "$environment" ]] || return 1
+  if [[ "$environment" == Production ]]; then
+    reinstall_check_runtime "$name" "$directory" "$SCRIPT_DIR/.." Production || return 1
+  fi
   reinstall_check_resources "$name" "$directory" ids
 }
 
@@ -51,7 +54,11 @@ lifecycle_status() (
   fi
   if [[ "$ids" == absent ]]; then printf '%s\n' 'Not provisioned'; return 0; fi
   IFS='|' read -r db backend frontend <<< "$ids"
-  printf 'Database: %s | Backend: %s | Frontend: %s\n' "$(lifecycle_service_status "$db")" "$(lifecycle_service_status "$backend")" "$(lifecycle_service_status "$frontend")"
+  if [[ "$environment" == Production ]]; then
+    printf 'Database: %s | Application: %s\n' "$(lifecycle_service_status "$db")" "$(lifecycle_service_status "$backend")"
+  else
+    printf 'Database: %s | Backend: %s | Frontend: %s\n' "$(lifecycle_service_status "$db")" "$(lifecycle_service_status "$backend")" "$(lifecycle_service_status "$frontend")"
+  fi
 )
 
 lifecycle_start_service() {
@@ -93,13 +100,14 @@ lifecycle_stop_service() {
 
 lifecycle_change() {
   local action="$1" name="$2" directory="$3" environment="$4" callback="${5:-}"
-  local ids db backend frontend completed=0 total=1
+  local ids db backend frontend completed=0 total=1 app_label=Backend
   case "$action" in Start|Stop|Restart) ;; *) return 2 ;; esac
   ids="$(lifecycle_verified_ids "$name" "$directory" "$environment")" || {
     printf '%s\n' 'Instance resource ownership could not be verified. No changes were made.' >&2; return 1
   }
   [[ "$ids" != absent ]] || { printf '%s\n' 'No existing containers. Install the infrastructure first.' >&2; return 1; }
   IFS='|' read -r db backend frontend <<< "$ids"
+  [[ "$environment" != Production ]] || app_label=Application
   [[ -z "$backend" ]] || total=$((total + 1))
   [[ -z "$frontend" ]] || total=$((total + 1))
   [[ "$action" != Restart ]] || total=$((total * 2))
@@ -109,7 +117,7 @@ lifecycle_change() {
       completed=$((completed + 1)); operation_progress "$callback" "$completed" "$total"
     fi
     if [[ -n "$backend" ]]; then
-      lifecycle_stop_service "$backend" Backend || return 1
+      lifecycle_stop_service "$backend" "$app_label" || return 1
       completed=$((completed + 1)); operation_progress "$callback" "$completed" "$total"
     fi
     lifecycle_stop_service "$db" Database || return 1
@@ -119,7 +127,7 @@ lifecycle_change() {
     lifecycle_start_service "$db" Database 180 || return 1
     completed=$((completed + 1)); operation_progress "$callback" "$completed" "$total"
     if [[ -n "$backend" ]]; then
-      lifecycle_start_service "$backend" Backend 600 || return 1
+      lifecycle_start_service "$backend" "$app_label" 600 || return 1
       completed=$((completed + 1)); operation_progress "$callback" "$completed" "$total"
     fi
     if [[ -n "$frontend" ]]; then
@@ -127,6 +135,6 @@ lifecycle_change() {
       completed=$((completed + 1)); operation_progress "$callback" "$completed" "$total"
     fi
   fi
-  if [[ -z "$backend" ]]; then printf '%s\n' 'Backend is not provisioned.'; fi
-  if [[ -z "$frontend" ]]; then printf '%s\n' 'Frontend is not provisioned.'; fi
+  if [[ -z "$backend" ]]; then printf '%s is not provisioned.\n' "$app_label"; fi
+  if [[ -z "$frontend" && "$environment" == Development ]]; then printf '%s\n' 'Frontend is not provisioned.'; fi
 }

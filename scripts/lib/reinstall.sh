@@ -63,6 +63,23 @@ reinstall_check_runtime() (
       [[ -f "$file" && ! -L "$file" && -O "$file" ]] || return 1
     fi
   done
+  if [[ "$environment" == Production ]]; then
+    [[ ! -e "$directory/compose.backend.yaml" && ! -e "$directory/compose.frontend.yaml" ]] || return 1
+    for file in compose.production.yaml production.env production.log production.ready secrets/production-database-password; do
+      file="$directory/$file"
+      if [[ -e "$file" || -L "$file" ]]; then
+        [[ -f "$file" && ! -L "$file" && -O "$file" ]] || return 1
+      fi
+    done
+    if [[ -f "$directory/compose.production.yaml" ]]; then
+      cmp -s "$root/scripts/templates/compose/production.yaml" "$directory/compose.production.yaml" || return 1
+      [[ "$(cat "$directory/production.env")" == "$(printf 'FLUIDWEB_IMAGE=%s\nFLUIDWEB_PRODUCTION_PORT=%s' "$PRODUCTION_IMAGE" "$(instance_conf_value "$directory/instance.conf" FRONTEND_PORT)")" ]] || return 1
+      [[ "$(stat -c %a -- "$directory/secrets/production-database-password")" == 644 ]] || return 1
+      cmp -s "$directory/secrets/database-password" "$directory/secrets/production-database-password" || return 1
+    elif [[ -e "$directory/production.env" || -e "$directory/production.ready" ]]; then
+      return 1
+    fi
+  fi
   if [[ -f "$directory/compose.backend.yaml" ]]; then
     cmp -s "$root/scripts/templates/compose/backend.yaml" "$directory/compose.backend.yaml" ||
       cmp -s "$root/scripts/templates/compose/legacy/php-backend.yaml" "$directory/compose.backend.yaml" || return 1
@@ -132,13 +149,20 @@ reinstall_check_resources() {
     actual="$(docker_install_command "$DOCKER_ACCESS" container inspect --format '{{index .Config.Labels "com.docker.compose.project"}}|{{index .Config.Labels "com.docker.compose.service"}}|{{index .Config.Labels "com.docker.compose.project.working_dir"}}|{{index .Config.Labels "com.docker.compose.project.config_files"}}' "$candidate")" || return 1
     if [[ "$actual" == "$name|db|$directory|$directory/compose.yaml" && -z "$db_id" ]]; then
       db_id="$candidate"
-    elif [[ "$actual" == "$name|backend|$directory|$directory/compose.yaml,$directory/compose.backend.yaml" && -z "$backend_id" && ( "$output_format" == orphan || -f "$directory/compose.backend.yaml" ) ]]; then
+    elif [[ "$actual" == "$name|fluidweb|$directory|$directory/compose.yaml,$directory/compose.production.yaml" && -z "$backend_id" && "$output_format" != orphan && -f "$directory/compose.production.yaml" &&
+            "$(instance_conf_value "$directory/instance.conf" ENVIRONMENT)" == Production ]]; then
       backend_id="$candidate"
       actual="$(docker_install_command "$DOCKER_ACCESS" container inspect --format '{{range .Mounts}}{{if eq .Type "volume"}}{{println .Name}}{{end}}{{end}}' "$candidate")" || return 1
       [[ -z "$actual" ]] || return 1
       actual="$(docker_install_command "$DOCKER_ACCESS" container inspect --format '{{range $name, $network := .NetworkSettings.Networks}}{{println $name}}{{end}}' "$candidate")" || return 1
       [[ "$actual" == "$network" ]] || return 1
-    elif [[ "$actual" == "$name|frontend|$directory|$directory/compose.yaml,$directory/compose.frontend.yaml" && -z "$frontend_id" && ( "$output_format" == orphan || -f "$directory/compose.frontend.yaml" ) ]]; then
+    elif [[ "$actual" == "$name|backend|$directory|$directory/compose.yaml,$directory/compose.backend.yaml" && -z "$backend_id" && ( "$output_format" == orphan || ( -f "$directory/compose.backend.yaml" && "$(instance_conf_value "$directory/instance.conf" ENVIRONMENT)" == Development ) ) ]]; then
+      backend_id="$candidate"
+      actual="$(docker_install_command "$DOCKER_ACCESS" container inspect --format '{{range .Mounts}}{{if eq .Type "volume"}}{{println .Name}}{{end}}{{end}}' "$candidate")" || return 1
+      [[ -z "$actual" ]] || return 1
+      actual="$(docker_install_command "$DOCKER_ACCESS" container inspect --format '{{range $name, $network := .NetworkSettings.Networks}}{{println $name}}{{end}}' "$candidate")" || return 1
+      [[ "$actual" == "$network" ]] || return 1
+    elif [[ "$actual" == "$name|frontend|$directory|$directory/compose.yaml,$directory/compose.frontend.yaml" && -z "$frontend_id" && ( "$output_format" == orphan || ( -f "$directory/compose.frontend.yaml" && "$(instance_conf_value "$directory/instance.conf" ENVIRONMENT)" == Development ) ) ]]; then
       frontend_id="$candidate"
       actual="$(docker_install_command "$DOCKER_ACCESS" container inspect --format '{{range .Mounts}}{{if eq .Type "volume"}}{{println .Name}}{{end}}{{end}}' "$candidate")" || return 1
       [[ -z "$actual" ]] || return 1

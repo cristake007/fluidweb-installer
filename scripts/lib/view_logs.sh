@@ -13,7 +13,7 @@ logs_instance_valid() {
 
 logs_installation_file() {
   local directory="$1" service="$2" file
-  case "$service" in database|backend|frontend|nginx) ;; *) return 1 ;; esac
+  case "$service" in database|backend|frontend|nginx|production) ;; *) return 1 ;; esac
   file="$directory/$service.log"
   [[ -f "$file" && ! -L "$file" && -O "$file" && -r "$file" ]] || return 1
   printf '%s\n' "$file"
@@ -26,7 +26,7 @@ logs_container_id() {
   IFS='|' read -r db backend frontend <<< "$ids"
   case "$service" in
     database) id="$db" ;;
-    backend) id="$backend" ;;
+    backend|production) id="$backend" ;;
     frontend) id="$frontend" ;;
     *) return 1 ;;
   esac

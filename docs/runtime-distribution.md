@@ -30,6 +30,8 @@ Trei servicii: backend, frontend, db. Workspace-uri canonice backend/ (Maven) ș
 
 ## Production
 
+**Increment alpha implementat în installer:** imaginea `ghcr.io/cristake007/fluidweb:v1.0-alpha` este fixată la digestul `sha256:201f2e4ae185f5b8d774d67c5215485ba0310f789c982ca17a86226a4d732f73`. Installerul o descarcă după verificarea bazei PostgreSQL, pornește serviciul Compose `fluidweb`, verifică readiness Java/JDBC și pagina Angular și publică portul aplicației exclusiv pe `127.0.0.1`. Nu configurează încă vhost sau TLS public și nu inițializează schema ori administratorul. Pentru o imagine GHCR privată, autentificarea Docker trebuie să fie disponibilă identității folosite de installer (utilizatorul curent sau `sudo`).
+
 Un singur slot permanent pe host: `fluidweb-prod`, runtime `/opt/fluidweb/fluidweb-prod`, independent de checkout-ul Development.
 
 Două servicii: fluidweb, db. O singură imagine aplicație ghcr.io/cristake007/fluidweb:<version>, construită în GitHub Actions cu WAR, Open Liberty, runtime Java și Angular precompilat din același release. PostgreSQL separat. Niciun checkout Git, compilare, Maven, Node sau Java instalat nativ pe hostul Production.

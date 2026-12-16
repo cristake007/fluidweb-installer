@@ -1,0 +1,19 @@
+services:
+  fluidweb:
+    image: ${FLUIDWEB_IMAGE:?FLUIDWEB_IMAGE is required}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${FLUIDWEB_PRODUCTION_PORT:?FLUIDWEB_PRODUCTION_PORT is required}:9080"
+    secrets:
+      - source: production-database-password
+        target: database-password
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "--max-time", "10", "http://127.0.0.1:9080/api/health/ready"]
+      interval: 5s
+      timeout: 15s
+      retries: 20
+      start_period: 60s
+
+secrets:
+  production-database-password:
+    file: ./secrets/production-database-password

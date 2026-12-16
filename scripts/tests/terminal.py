@@ -30,6 +30,7 @@ instance_slot_file() { echo "$fixture/registry"; }
 instance_slot_register() { return 0; }
 database_check_project() { return 0; }
 database_install() { return 0; }
+production_install() { return 0; }
 mktemp() { command mktemp "$fixture/package.XXXXXXXX"; }
 installation_prepare Production terminal-prod "$fixture/terminal-prod" app.example.com 8124
 ui_end
@@ -85,7 +86,7 @@ try:
     expect(b"> Back", b"\x1b")
     expect(b"Installation / Host Dependencies")
     expect(b"> Cancel", b"\x1b[A\n")
-    expect(b"DATABASE PREPARATION COMPLETE")
+    expect(b"ALPHA APPLICATION READY")
     expect(b"Press Enter to continue", b"\n")
     expect(b"\x1b[?1049l")
     assert process.wait(timeout=5) == 0

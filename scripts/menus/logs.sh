@@ -51,6 +51,8 @@ instance_logs_action() {
       if [[ "$environment" == Development ]]; then
         services+=('backend|Backend' 'frontend|Frontend')
         if [[ "$kind" == installation ]]; then services+=('nginx|Nginx'); fi
+      else
+        services+=('production|Application')
       fi
       services+=('back|Back')
       menu_select service back "${services[@]}" || return 0

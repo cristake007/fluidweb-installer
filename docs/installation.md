@@ -1,5 +1,7 @@
 # Installer, medii și deployment
 
+**Starea curentă a incrementului Production alpha:** installerul descarcă imaginea GHCR `v1.0-alpha` fixată la digest, pornește `fluidweb` împreună cu PostgreSQL și verifică API-ul Java/JDBC și shell-ul Angular. Aplicația este accesibilă doar prin portul local `127.0.0.1` ales la configurare. Domeniul se păstrează în configurație pentru etapa de rutare publică; Nginx/TLS public, schema aplicației și administratorul inițial nu sunt încă instalate. Descrierile DB-only din istoricul de mai jos se referă la incrementul anterior.
+
 **Stare:** contract funcțional pentru proiectul nou; mecanismele Java/Open Liberty/Angular și distribuția de producție sunt DRAFT tehnic. Principiile DEV-001–014 sunt păstrate din [deciziile originale](https://github.com/cristake007/springbot-test/blob/e6ce193d73ac0298ed033021044ce1b09efb4ae3/docs/installation.md), cu reviziile de stack de mai jos. Inventarul, configurația, PostgreSQL și Clean reinstall DB-only sunt implementate; ultimele două au fost validate pe hostul Development de product owner. Backendul Java minimal și provisioning-ul lui sunt introduse; validarea Docker reală în ambele moduri, frontend și lifecycle complet rămân deschise.
 
 ## Obiectiv

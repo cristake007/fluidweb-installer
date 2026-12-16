@@ -123,7 +123,7 @@ installation_prepare() {
     echo_error 'Runtime directory preparation failed.'; pause; return 0
   fi
   if [[ "$mode" == Production ]]; then
-    stages=('Linux / upstream validation' 'Host Dependencies' 'Docker daemon access' 'Instance configuration' 'Database')
+    stages=('Linux / upstream validation' 'Host Dependencies' 'Docker daemon access' 'Instance configuration' 'Database' 'Alpha release image and HTTP/JDBC')
   fi
   # All interactive prompts occur before progress begins, preserving row positions.
   ui_progress_init "${stages[@]}"
@@ -158,8 +158,16 @@ installation_prepare() {
     if [[ "$mode" == Development ]]; then
       install_development_application "$name" "$directory" "$SCRIPT_DIR/.." 6
     else
-      ui_progress_end
-      show_installation_summary "$name" "$directory" Production
+      ui_progress_update 5 RUNNING
+      if ui_progress_capture error 5 production_install "$name" "$directory" "$SCRIPT_DIR/.."; then
+        ui_progress_update 5 OK
+        ui_progress_end
+        show_installation_summary "$name" "$directory" Production
+      else
+        ui_progress_update 5 FAILED
+        ui_progress_end
+        echo_error "${error:-Production image provisioning failed. Runtime and database were preserved.}"
+      fi
     fi
   else
     ui_progress_update "$database_row" FAILED
@@ -178,7 +186,7 @@ show_installation_summary() {
   if [[ "$mode" == Development ]]; then
     ui_header_line 'INSTALLATION COMPLETE' "$GREEN"
   else
-    ui_header_line 'DATABASE PREPARATION COMPLETE' "$GREEN"
+    ui_header_line 'ALPHA APPLICATION READY' "$GREEN"
   fi
   printf '%b%s%b\n\n' "$CYAN" '------------------------------------------------------------' "$NC"
 
@@ -208,7 +216,9 @@ show_installation_summary() {
     fi
     printf '  %b%s%b\n' "$YELLOW" 'Application schema is not initialized yet.' "$NC"
   else
-    printf '  %b%s%b\n' "$YELLOW" 'Production application image is not available yet.' "$NC"
+    printf '  %-20s %s\n' 'Local application:' "http://127.0.0.1:$(instance_conf_value "$directory/instance.conf" FRONTEND_PORT)"
+    printf '  %-20s %s\n' 'Release image:' 'ghcr.io/cristake007/fluidweb:v1.0-alpha (digest pinned)'
+    printf '  %b%s%b\n' "$YELLOW" 'Alpha infrastructure only. Public TLS routing and application setup are not available yet.' "$NC"
   fi
   printf '\n%b%s%b\n' "$CYAN" '------------------------------------------------------------' "$NC"
 }

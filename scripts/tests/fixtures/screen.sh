@@ -73,7 +73,7 @@ backup_restore() { printf 'BACKUP_RESTORE:%s\n' "$5"; }
 backup_delete() { printf 'BACKUP_DELETE:%s\n' "$2"; }
 logs_stream() { printf 'LOGS:%s|%s|%s\n' "$4" "$5" "$6"; }
 lifecycle_verified_ids() { printf 'db||\n'; }
-lifecycle_service_status() { printf '%s\n' Healthy; }
+lifecycle_service_status() { if [[ -n "$1" ]]; then printf '%s\n' Healthy; else printf '%s\n' 'Not provisioned'; fi; }
 health_database_query() { return 0; }
 application_source() { printf '%s/source\n' "$1"; }
 update_revision() { printf 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n'; }

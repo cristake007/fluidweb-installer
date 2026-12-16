@@ -1,5 +1,7 @@
 # FluidWeb installer — foundation
 
+**Current Production alpha:** New installation pulls the digest-pinned `ghcr.io/cristake007/fluidweb:v1.0-alpha` release, starts it beside PostgreSQL and checks Java/JDBC readiness and the Angular entry page. The application port binds to `127.0.0.1` only. The Production domain is stored for future public routing; host Nginx/TLS, application schema and administrator setup are pending. A private GHCR image requires Docker registry access for the selected Docker identity, which may be the invoking user or `sudo`. The DB-only Production descriptions below document earlier increments.
+
 > **Java transition (2026-12-16):** [Runtime and distribution](../docs/runtime-distribution.md) supersedes the PHP/Composer/FastCGI backend target. This README still records the installer code as it exists before the Java adaptation. The PHP backend provisioning instructions below are historical implementation details, not the next implementation contract. PostgreSQL, instance management, menu and safety requirements remain. Do not initialize a new Symfony workspace. The next task adapts the installer to Maven/Open Liberty and HTTP loopback.
 
 Run from the repository root:

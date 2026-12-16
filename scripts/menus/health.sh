@@ -107,7 +107,12 @@ health_run_report() {
     fi
   else
     printf '\n'
-    health_row 'Production application' SKIPPED 'Release image not provisioned in this version'
+    health_container_report 'Production application' "$backend"
+    if [[ -n "$backend" ]]; then
+      health_probe 'HTTP liveness' 'Java endpoint responded UP' 'Liveness endpoint unavailable' health_backend_http "$backend" live
+      health_probe 'HTTP readiness' 'Java / JDBC connection verified' 'Readiness endpoint unavailable or DOWN' health_backend_http "$backend" ready
+      health_probe 'Angular shell' 'Application entry page returned HTTP 200' 'Application entry page unavailable' health_production_frontend_http "$backend"
+    fi
   fi
 
   printf '\n%b%s%b\n' "$CYAN" '------------------------------------------------------------' "$NC"
