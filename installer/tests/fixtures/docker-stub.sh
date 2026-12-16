@@ -7,6 +7,7 @@ if [[ "${1:-}" == --host ]]; then
 fi
 case "${1:-}" in
   --version|version) printf '%s\n' '29.1.0' ;;
+  buildx) [[ "$2" == version ]] && printf '%s\n' 'github.com/docker/buildx v0.39.1' ;;
   ps|volume|network)
     if [[ "${FAKE_DB_FAILURE:-}" == collision ]]; then printf '%s\n' foreign-resource; fi
     ;;

@@ -199,8 +199,10 @@ requirements_collect_dependencies() {
   requirements_tool 'Docker CLI' docker --version
   if type -P docker >/dev/null 2>&1; then
     requirements_tool 'Docker Compose' docker compose version --short
+    requirements_tool 'Docker Buildx' docker buildx version
   else
     requirements_emit 'Docker Compose' UNKNOWN 'Docker CLI missing; plugin not checked'
+    requirements_emit 'Docker Buildx' UNKNOWN 'Docker CLI missing; plugin not checked'
   fi
   nginx="$(type -P nginx || true)"
   if [[ -z "$nginx" && -x /usr/sbin/nginx ]]; then nginx=/usr/sbin/nginx; fi

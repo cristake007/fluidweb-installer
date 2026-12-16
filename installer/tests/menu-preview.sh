@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
-for file in install.sh installer/admin_menu.sh installer/lib/ui.sh installer/lib/log.sh installer/lib/requirements.sh installer/lib/docker.sh installer/lib/instance_config.sh installer/lib/database.sh installer/lib/backend.sh installer/lib/reinstall.sh; do
+for file in install.sh installer/admin_menu.sh installer/lib/ui.sh installer/lib/log.sh installer/lib/requirements.sh installer/lib/host_dependencies.sh installer/lib/docker.sh installer/lib/instance_config.sh installer/lib/database.sh installer/lib/backend.sh installer/lib/reinstall.sh; do
   bash -n "$ROOT/$file"
 done
 assert_contains() {
@@ -29,7 +29,11 @@ if [[ ":${FAKE_BUSY_PORTS:-}:" == *":$port:"* ]]; then
   printf '%s\n' 'LISTEN 0 128 127.0.0.1:8080 0.0.0.0:*'
 fi
 STUB
-chmod +x "$fixture/bin/docker" "$fixture/bin/ss"
+cat > "$fixture/bin/nginx" <<'STUB'
+#!/usr/bin/env bash
+[[ "$1" == -v ]] && printf '%s\n' 'nginx version: nginx/1.26.3' >&2
+STUB
+chmod +x "$fixture/bin/docker" "$fixture/bin/ss" "$fixture/bin/nginx"
 export PATH="$fixture/bin:$PATH"
 # Backend bootstrap writes into a disposable workspace, never the real repository.
 mkdir -p "$fixture/repository/backend" "$fixture/repository/docker/backend"
