@@ -24,9 +24,13 @@ Versiunile Java și ale bibliotecilor sunt referințe ale PoC trecut, nu o cerin
 
 ## Development
 
+Un singur slot permanent pe host: `fluidweb-dev`, runtime `/opt/fluidweb/fluidweb-dev`.
+
 Trei servicii: backend, frontend, db. Workspace-uri canonice backend/ (Maven) și frontend/ (Angular CLI). Core este concept arhitectural, nu director sau serviciu. Open Liberty servește API HTTP; Angular CLI servește frontend HTTP/WebSocket. Nginx pe host rutează same-origin API către portul backend publicat exclusiv pe loopback și restul către frontend Development; db fără port publicat. Nu este necesar proxy API prin Angular. Surse montate, cache Maven/npm/node_modules separate. Liberty dev mode (liberty:dev) și Angular hot reload sunt direcția Development; recompilarea/redeploy-ul pentru editarea core-ului se validează, nu se confundă cu lifecycle-ul extensiilor, unde restart/redeploy este interzis în ambele medii.
 
 ## Production
+
+Un singur slot permanent pe host: `fluidweb-prod`, runtime `/opt/fluidweb/fluidweb-prod`, independent de checkout-ul Development.
 
 Două servicii: fluidweb, db. O singură imagine aplicație ghcr.io/cristake007/fluidweb:<version>, construită în GitHub Actions cu WAR, Open Liberty, runtime Java și Angular precompilat din același release. PostgreSQL separat. Niciun checkout Git, compilare, Maven, Node sau Java instalat nativ pe hostul Production.
 

@@ -189,37 +189,42 @@ manage_instance() {
 }
 
 manage_installations() {
-  local choice name mode directory report base=/opt/fluidweb
+  local choice name mode directory status
   local -a entries
   while true; do
     ui_screen 'Manage Installations' ''
     entries=()
-    report="$(instance_discover "$base")"
-    while IFS=$'\t' read -r name mode; do
-      [[ -n "$name" ]] || continue
-      entries+=("instance:$name|$name ($mode)")
-    done <<< "$report"
-    if (( ${#entries[@]} == 0 )); then
-      printf '%s\n\n' 'No recognized instances in /opt/fluidweb.'
-    fi
-    entries+=('custom|Select another runtime directory' 'back|Back')
+    for mode in Development Production; do
+      name="$(instance_slot_name "$mode")" || return 0
+      directory="$(instance_slot_path "$mode")" || return 0
+      if [[ ! -e "$directory" && ! -L "$directory" ]]; then
+        status='Not installed'
+      elif [[ -d "$directory" && ! -L "$directory" && -O "$directory" &&
+              "$(realpath -e -- "$directory")" == "$directory" &&
+              "$(instance_conf_value "$directory/instance.conf" INSTANCE_NAME 2>/dev/null)" == "$name" &&
+              "$(instance_conf_value "$directory/instance.conf" COMPOSE_PROJECT_NAME 2>/dev/null)" == "$name" &&
+              "$(instance_conf_value "$directory/instance.conf" ENVIRONMENT 2>/dev/null)" == "$mode" ]]; then
+        status='Configured'
+        entries+=("$mode|$mode ($name)")
+      else
+        status='Unavailable / unrecognized configuration'
+      fi
+      printf '%-18s %s\n' "$mode:" "$status"
+    done
+    printf '\n'
+    entries+=('back|Back')
     menu_select choice back "${entries[@]}" || return 0
-    case "$choice" in
-      back) return 0 ;;
-      custom)
-        directory=''
-        ui_field directory 'Runtime directory' '' || continue
-        ;;
-      instance:*) directory="$base/${choice#instance:}" ;;
-      *) continue ;;
-    esac
-    if [[ ! "$directory" =~ ^/[a-zA-Z0-9._/-]+$ || ! -d "$directory" || -L "$directory" || ! -O "$directory" || "$(realpath -e -- "$directory" 2>/dev/null)" != "$directory" ]]; then
-      echo_error 'Select a canonical runtime directory owned by the current user.'; pause; continue
-    fi
-    name="$(instance_conf_value "$directory/instance.conf" INSTANCE_NAME)" || { echo_error 'Instance configuration not found.'; pause; continue; }
-    mode="$(instance_conf_value "$directory/instance.conf" ENVIRONMENT)" || { echo_error 'Invalid instance environment.'; pause; continue; }
-    if [[ ! "$name" =~ ^[a-z][a-z0-9_-]{1,62}$ || "${directory##*/}" != "$name" || ( "$mode" != Development && "$mode" != Production ) ]]; then
-      echo_error 'Invalid instance identity.'; pause; continue
+    [[ "$choice" != back ]] || return 0
+    mode="$choice"
+    name="$(instance_slot_name "$mode")" || return 0
+    directory="$(instance_slot_path "$mode")" || return 0
+    if [[ ! -d "$directory" || -L "$directory" || ! -O "$directory" ||
+          "$(realpath -e -- "$directory" 2>/dev/null)" != "$directory" ||
+          "$(instance_conf_value "$directory/instance.conf" INSTANCE_NAME 2>/dev/null)" != "$name" ||
+          "$(instance_conf_value "$directory/instance.conf" COMPOSE_PROJECT_NAME 2>/dev/null)" != "$name" ||
+          "$(instance_conf_value "$directory/instance.conf" ENVIRONMENT 2>/dev/null)" != "$mode" ]]; then
+      echo_error 'The selected installation could not be verified.'
+      pause; continue
     fi
     manage_instance "$name" "$mode" "$directory"
   done

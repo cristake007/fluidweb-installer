@@ -1,6 +1,30 @@
 #!/usr/bin/env bash
 # Configuration preparation only: no services, vhosts or application bootstrap.
 
+# Exactly two permanent, host-local installation slots.
+instance_slot_name() {
+  case "$1" in
+    Development) printf '%s\n' fluidweb-dev ;;
+    Production) printf '%s\n' fluidweb-prod ;;
+    *) return 1 ;;
+  esac
+}
+
+instance_slot_path() {
+  local name
+  name="$(instance_slot_name "$1")" || return 1
+  printf '/opt/fluidweb/%s\n' "$name"
+}
+
+instance_slot_validate() {
+  local mode="$1" name="$2" directory="$3" expected
+  expected="$(instance_slot_name "$mode")" || return 1
+  if [[ "$name" != "$expected" || "$directory" != "/opt/fluidweb/$expected" ]]; then
+    printf 'Only the fixed %s installation slot is supported.\n' "$mode" >&2
+    return 1
+  fi
+}
+
 valid_domain() {
   local domain="$1" label
   local -a labels

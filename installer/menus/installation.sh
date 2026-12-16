@@ -69,6 +69,9 @@ installation_prepare() {
     'Instance configuration' 'Database' 'Backend' 'Frontend' \
     'Nginx virtual host' 'Platform health check')
   ui_screen "Installation / $mode" ''
+  if ! error="$(instance_slot_validate "$mode" "$name" "$directory" 2>&1)"; then
+    echo_error "$error"; pause; return 0
+  fi
   printf '%-22s %s\n' 'Instance:' "$name" 'Domain:' "$domain" \
     'Nginx upstream:' "127.0.0.1:$port" 'Runtime directory:' "$directory"
   printf '\n'

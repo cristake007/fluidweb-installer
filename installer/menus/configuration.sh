@@ -3,7 +3,7 @@
 # Sourced by admin_menu.sh; do not execute directly.
 
 new_installation_flow() {
-  local mode name directory port domain url default_port choice previous_name default_directory error
+  local mode name directory port domain url default_port choice error
   ui_screen 'New Installation / Environment' ''
   printf '%s\n\n' 'Select the environment to configure.'
   menu_select mode development \
@@ -11,27 +11,21 @@ new_installation_flow() {
     'production|Production - versioned release' 'back|Back' || return 0
   case "$mode" in
     back) return 0 ;;
-    development) mode=Development; name=fluidweb-dev; default_port=8080; domain=fluidweb.localhost ;;
-    production) mode=Production; name=fluidweb-prod; default_port=8081; domain='' ;;
+    development) mode=Development; default_port=8080; domain=fluidweb.localhost ;;
+    production) mode=Production; default_port=8081; domain='' ;;
   esac
-  directory="/opt/fluidweb/$name"
+  name="$(instance_slot_name "$mode")" || return 0
+  directory="$(instance_slot_path "$mode")" || return 0
+  if ! error="$(instance_check_runtime_target "$directory" 2>&1)"; then
+    echo_error "$mode installation slot is already occupied or unavailable."
+    printf '%s\n' "$error" 'Use Manage installations for an existing installation.'
+    pause; return 0
+  fi
   port=''
   while true; do
     ui_screen "New Installation / $mode / Configuration" ''
     printf '%s\n\n' 'Press Enter to accept a default; type :back in any field to go back.'
-    previous_name="$name"
-    ui_field name 'Instance name' "$name" || return 0
-    if [[ ! "$name" =~ ^[a-z][a-z0-9_-]{1,62}$ ]]; then
-      echo_error 'Use 2-63 lowercase letters, digits, hyphens or underscores; start with a letter.'
-      name="$previous_name"
-      pause
-      continue
-    fi
-    default_directory="$directory"
-    if [[ "$directory" == "/opt/fluidweb/$previous_name" ]]; then
-      default_directory="/opt/fluidweb/$name"
-    fi
-    ui_field directory 'Runtime directory' "$default_directory" || return 0
+    printf '%-22s %s\n\n' 'Instance:' "$name" 'Runtime directory:' "$directory"
     ui_field domain 'Domain or VPS IPv4 (Development)' "$domain" || return 0
     if ! valid_instance_host "$mode" "$domain"; then
       echo_error 'Enter a domain or (Development only) an IPv4 address, without scheme, path or port.'
