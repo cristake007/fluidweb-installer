@@ -153,14 +153,11 @@ instance_action() {
     instance_health_action "$instance" "$directory" "$environment"
     return 0
   fi
+  if [[ "$action" == 'Backup & restore' ]]; then
+    instance_backup_action "$instance" "$directory" "$environment"
+    return 0
+  fi
   ui_screen "Manage / $instance / $action"
-  case "$action" in
-    'Backup & restore')
-      menu_select choice back \
-        'backup|Create backup (preview)' 'restore|Restore backup (preview)' 'back|Back' || return 0
-      if [[ "$choice" != back ]]; then ui_preview_action; fi
-      return 0 ;;
-  esac
   printf 'Selected operation: %s\nInstance: %s\n\n' "$action" "$instance"
   menu_select choice back 'confirm|Confirm (preview only)' 'back|Cancel' || return 0
   if [[ "$choice" == confirm ]]; then ui_preview_action; fi

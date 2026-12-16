@@ -257,7 +257,7 @@ instance_prepare() (
     printf '%s\n' 'Could not reserve runtime directory.' >&2; return 1
   fi
   set -C
-  if ! mkdir -m 700 -- "$directory/secrets" ||
+  if ! mkdir -m 700 -- "$directory/custom" "$directory/secrets" ||
      ! instance_write_secret "$directory/secrets/database-password" ||
      ! instance_write_secret "$directory/secrets/postgres-admin-password" ||
      ! instance_write_secret "$directory/secrets/app-secret"; then
