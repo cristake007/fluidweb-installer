@@ -75,6 +75,8 @@ out="$(run_menu $'requirements\ncheck\nback\ndiagnostics\ncheck\nback\n')"
 assert_contains "$out" 'System Requirements'
 assert_contains "$out" 'Nginx (host)'
 assert_contains "$out" 'Host Dependencies'
+# Sections must be in order and each row must belong to its own section.
+[[ "$out" == *$'\nSystem\n\n'*'Operating system'*'Architecture'*$'\nResources\n\n'*'CPU'*'Runtime path access'*$'\nNetwork & Ports\n\n'*'HTTP port 80'*'Prod upstream 8081'*$'\nHost Dependencies\n\n'*'Docker CLI'*'Docker daemon'* ]]
 assert_absent "$out" 'HOST INVENTORY | Read-only checks'
 assert_absent "$out" 'No packages were installed, no sudo requested'
 assert_absent "$out" 'Inventory only.'

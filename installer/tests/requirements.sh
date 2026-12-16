@@ -7,15 +7,24 @@ assert_contains() {
   [[ "$1" == *"$2"* ]] || { printf 'Missing output: %s\n' "$2" >&2; exit 1; }
 }
 system_report="$(requirements_collect_system)"
+resource_report="$(requirements_collect_resources)"
+port_report="$(requirements_default_ports)"
 dependency_report="$(requirements_collect_dependencies)"
-for label in 'Operating system' Kernel Architecture CPU Memory 'Disk space' \
-  'Runtime path access' Bash Privileges 'HTTP port 80' 'HTTPS port 443' 'Dev upstream 8080' 'Prod upstream 8081'; do
+for label in 'Operating system' Kernel Architecture Bash Privileges; do
   assert_contains "$system_report" "$label"$'\t'
+done
+for label in CPU Memory 'Disk space' 'Runtime path access'; do
+  assert_contains "$resource_report" "$label"$'\t'
+done
+for label in 'HTTP port 80' 'HTTPS port 443' 'Dev upstream 8080' 'Prod upstream 8081'; do
+  assert_contains "$port_report" "$label"$'\t'
 done
 for label in 'Docker CLI' 'Docker Compose' 'Nginx (host)' 'Docker daemon'; do
   assert_contains "$dependency_report" "$label"$'\t'
 done
-[[ "$system_report" != *$'Docker CLI\t'* ]]
+[[ "$system_report" != *$'CPU\t'* && "$system_report" != *$'HTTP port 80\t'* ]]
+[[ "$resource_report" != *$'Operating system\t'* && "$resource_report" != *$'HTTP port 80\t'* ]]
+[[ "$port_report" != *$'CPU\t'* && "$port_report" != *$'Docker CLI\t'* ]]
 [[ "$dependency_report" != *$'Operating system\t'* ]]
 # Version checks: isolated fake commands, not real services.
 fixture="$(mktemp -d)"

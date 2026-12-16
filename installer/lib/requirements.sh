@@ -150,7 +150,7 @@ requirements_default_ports() {
 }
 
 requirements_collect_system() {
-  local kernel architecture release os cores base
+  local kernel architecture release os
   kernel="$(uname -s 2>/dev/null || true)"
   architecture="$(uname -m 2>/dev/null || true)"
   release="$(uname -r 2>/dev/null || true)"
@@ -162,6 +162,18 @@ requirements_collect_system() {
   esac
   requirements_emit 'Kernel' INFO "${release:-Unknown}"
   requirements_emit 'Architecture' INFO "${architecture:-Unknown}"
+  requirements_emit 'Bash' INFO "$BASH_VERSION"
+  if (( EUID == 0 )); then
+    requirements_emit 'Privileges' INFO 'Running as root'
+  elif type -P sudo >/dev/null 2>&1; then
+    requirements_emit 'Privileges' INFO "UID $EUID; sudo found (authorization not checked)"
+  else
+    requirements_emit 'Privileges' INFO "UID $EUID; sudo not found"
+  fi
+}
+
+requirements_collect_resources() {
+  local cores base
   cores="$(nproc 2>/dev/null || true)"
   if [[ "$cores" =~ ^[1-9][0-9]*$ ]]; then
     requirements_emit 'CPU' INFO "$cores logical CPUs available"
@@ -180,16 +192,6 @@ requirements_collect_system() {
   else
     requirements_emit 'Runtime path access' INFO "$base is not writable by current user"
   fi
-  requirements_emit 'Bash' INFO "$BASH_VERSION"
-  if (( EUID == 0 )); then
-    requirements_emit 'Privileges' INFO 'Running as root'
-  elif type -P sudo >/dev/null 2>&1; then
-    requirements_emit 'Privileges' INFO "UID $EUID; sudo found (authorization not checked)"
-  else
-    requirements_emit 'Privileges' INFO "UID $EUID; sudo not found"
-  fi
-
-  requirements_default_ports
 }
 
 requirements_collect_dependencies() {
