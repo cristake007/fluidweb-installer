@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
-for file in install.sh installer/admin_menu.sh installer/lib/ui.sh installer/lib/log.sh installer/lib/requirements.sh installer/lib/docker.sh installer/lib/instance_config.sh; do
+for file in install.sh installer/admin_menu.sh installer/lib/ui.sh installer/lib/log.sh installer/lib/requirements.sh installer/lib/docker.sh installer/lib/instance_config.sh installer/lib/database.sh; do
   bash -n "$ROOT/$file"
 done
 assert_contains() {
@@ -19,7 +19,7 @@ assert_absent "$out" 'Up/Down: Navigate'
 fixture="$(mktemp -d)"
 trap 'rm -rf -- "$fixture"' EXIT
 mkdir "$fixture/bin"
-printf '#!/usr/bin/env bash\nprintf "1.2.3\\n"\n' > "$fixture/bin/docker"
+cp "$ROOT/installer/tests/fixtures/docker-stub.sh" "$fixture/bin/docker"
 cat > "$fixture/bin/ss" <<'STUB'
 #!/usr/bin/env bash
 # The last argument is the ss filter, e.g. sport = :8080.
@@ -36,27 +36,27 @@ out="$(run_menu "$input")"
 assert_contains "$out" 'Development / Review'
 assert_contains "$out" 'http://fluidweb.localhost'
 assert_contains "$out" '127.0.0.1:8080'
-assert_contains "$out" 'Instance configuration prepared.'
-assert_contains "$out" 'Services are not installed or running yet.'
-[[ -f "$fixture/dev/instance.conf" && -f "$fixture/dev/secrets/database-password" ]]
+assert_contains "$out" 'PostgreSQL 18.7 is ready.'
+assert_contains "$out" 'Application schema is not initialized. Backend and frontend are not installed yet.'
+[[ -f "$fixture/dev/instance.conf" && -f "$fixture/dev/secrets/database-password" && -f "$fixture/dev/database.ready" ]]
 assert_absent "$out" 'Installation preview completed.'
 printf -v input 'new\nproduction\n\n%s\napp.example.com\n\ninstall\nback\n' "$fixture/prod"
 out="$(run_menu "$input")"
 assert_contains "$out" 'Production / Review'
 assert_contains "$out" 'https://app.example.com (TLS configuration pending)'
 assert_contains "$out" '127.0.0.1:8081'
-assert_contains "$out" 'Instance configuration prepared.'
-[[ -f "$fixture/prod/instance.conf" ]]
+assert_contains "$out" 'PostgreSQL 18.7 is ready.'
+[[ -f "$fixture/prod/instance.conf" && -f "$fixture/prod/database.ready" ]]
 export FAKE_BUSY_PORTS=8080:8081
 printf -v input 'new\ndevelopment\n\n%s\n\n\ninstall\nback\n' "$fixture/dev-fallback"
 out="$(run_menu "$input")"
 assert_contains "$out" 'Local frontend upstream port [8082]'
-assert_contains "$out" 'Instance configuration prepared.'
+assert_contains "$out" 'PostgreSQL 18.7 is ready.'
 grep -qx 'FRONTEND_PORT=8082' "$fixture/dev-fallback/instance.conf"
 printf -v input 'new\nproduction\n\n%s\napp.example.com\n\ninstall\nback\n' "$fixture/prod-fallback"
 out="$(run_menu "$input")"
 assert_contains "$out" 'Local frontend upstream port [8082]'
-assert_contains "$out" 'Instance configuration prepared.'
+assert_contains "$out" 'PostgreSQL 18.7 is ready.'
 grep -qx 'FRONTEND_PORT=8082' "$fixture/prod-fallback/instance.conf"
 unset FAKE_BUSY_PORTS
 printf -v input 'new\ndevelopment\n\n%s\nhttps://bad.example\n\n\ncustom.localhost\n8090\nedit\n\n\n\n\nback\nback\n' "$fixture/edited"

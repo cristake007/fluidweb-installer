@@ -1,17 +1,18 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-# Host inventory and configuration preparation are implemented; service installation is not.
+# Host inventory, configuration preparation and PostgreSQL are implemented.
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/lib/log.sh"
 source "$SCRIPT_DIR/lib/ui.sh"
 source "$SCRIPT_DIR/lib/docker.sh"
 source "$SCRIPT_DIR/lib/requirements.sh"
 source "$SCRIPT_DIR/lib/instance_config.sh"
+source "$SCRIPT_DIR/lib/database.sh"
 
 usage() {
   printf '%s\n' 'Usage: bash install.sh [--plain|--help]' \
-    'Read-only system requirements and instance configuration preparation; service installation is not implemented.'
+    'System requirements, instance configuration and PostgreSQL infrastructure; application installation is not implemented.'
 }
 
 case "${1:-}" in
@@ -75,6 +76,9 @@ installation_prepare() {
     echo_error 'Docker Compose plugin is unavailable. Dependency installation is not implemented yet.'
     pause; return 0
   fi
+  if ! error="$(database_check_project "$name" 2>&1)"; then
+    echo_error "Cannot use Docker project $name. $error"; pause; return 0
+  fi
   if ! plan="$(instance_runtime_plan "$directory" "$name" 2>&1)"; then
     echo_error "$plan"; pause; return 0
   fi
@@ -101,19 +105,27 @@ installation_prepare() {
     ui_progress_update "$i" OK
   done
   ui_progress_update 3 RUNNING
-  if error="$(instance_prepare "$mode" "$name" "$directory" "$domain" "$port" "$SCRIPT_DIR/.." 2>&1)"; then
-    ui_progress_update 3 OK
-    ui_progress_end
-    printf '\n'
-    echo_success 'Instance configuration prepared.'
-    printf '%s\n' "Configuration: $directory/instance.conf" \
-      'Secrets generated in the private runtime directory.' \
-      'Services are not installed or running yet.'
-  else
+  if ! error="$(instance_prepare "$mode" "$name" "$directory" "$domain" "$port" "$SCRIPT_DIR/.." 2>&1)"; then
     ui_progress_update 3 FAILED
     ui_progress_end
     printf '\n'
-    echo_error "$error"
+    echo_error "$error"; pause; return 0
+  fi
+  ui_progress_update 3 OK
+  ui_progress_update 4 RUNNING
+  if error="$(database_install "$name" "$directory" "$SCRIPT_DIR/.." 2>&1)"; then
+    ui_progress_update 4 OK
+    ui_progress_end
+    printf '\n'
+    echo_success 'PostgreSQL 18.7 is ready.'
+    printf '%s\n' "Configuration: $directory/instance.conf" \
+      "Database log: $directory/database.log" \
+      'Application schema is not initialized. Backend and frontend are not installed yet.'
+  else
+    ui_progress_update 4 FAILED
+    ui_progress_end
+    printf '\n'
+    echo_error "${error:-Database installation failed. Runtime files were preserved.}"
   fi
   printf '\n'
   pause
@@ -186,9 +198,9 @@ new_installation_flow() {
     printf '%-22s %s\n' 'Environment:' "$mode" 'Instance:' "$name" \
       'Runtime directory:' "$directory" 'Domain:' "$domain" \
       'Frontend upstream:' "127.0.0.1:$port" 'Application URL:' "$url" \
-      'Reverse proxy:' 'Nginx (host)' 'Database:' 'PostgreSQL 18 (internal)' \
+      'Reverse proxy:' 'Nginx (host)' 'Database:' 'PostgreSQL 18.7 (internal)' \
       'Core:' 'PHP / Symfony' 'Frontend:' 'Angular / NG-ZORRO'
-    printf '\n%s\n\n' 'Install prepares configuration and secrets only; services are not installed yet.'
+    printf '\n%s\n\n' 'Install prepares configuration and starts PostgreSQL only; the application is not initialized yet.'
     menu_select choice install \
       'install|Install' 'edit|Edit configuration' 'back|Back' || return 0
     case "$choice" in
@@ -270,7 +282,7 @@ instance_action() {
     'View logs') echo_note 'No real logs are available in the preview.'; pause; return 0 ;;
     'Configuration')
       printf '%-22s %s\n' 'Instance:' "$instance" 'Environment:' "$3" \
-        'Runtime directory:' "/opt/fluidweb/$instance" 'Database:' 'PostgreSQL 18 (internal)' \
+        'Runtime directory:' "/opt/fluidweb/$instance" 'Database:' 'PostgreSQL 18.7 (internal)' \
         'Reverse proxy:' 'Nginx (host)' 'Configuration:' 'Sample only; no secrets shown'
       pause; return 0 ;;
     'Health check') show_diagnostics; return 0 ;;

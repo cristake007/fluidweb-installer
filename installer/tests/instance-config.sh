@@ -13,11 +13,14 @@ instance_prepare Development fluidweb-dev "$fixture/dev" fluidweb.localhost 8080
 [[ "$(stat -c %a "$fixture/dev")" == 700 ]]
 [[ "$(stat -c %a "$fixture/dev/secrets")" == 700 ]]
 [[ "$(stat -c %a "$fixture/dev/instance.conf")" == 600 ]]
-for file in "$fixture/dev/secrets/database-password" "$fixture/dev/secrets/app-secret"; do
+for file in "$fixture/dev/secrets/database-password" "$fixture/dev/secrets/postgres-admin-password" "$fixture/dev/secrets/app-secret"; do
   [[ "$(stat -c %a "$file")" == 600 ]]
   [[ "$(cat "$file")" =~ ^[0-9a-f]{64}$ ]]
 done
 [[ "$(cat "$fixture/dev/secrets/database-password")" != "$(cat "$fixture/dev/secrets/app-secret")" ]]
+[[ "$(cat "$fixture/dev/secrets/database-password")" != "$(cat "$fixture/dev/secrets/postgres-admin-password")" ]]
+grep -qx 'DATABASE_HOST=db' "$fixture/dev/instance.conf"
+grep -qx 'DATABASE_USER=fluidweb' "$fixture/dev/instance.conf"
 grep -qx 'STATE=prepared' "$fixture/dev/instance.conf"
 grep -qx 'FRONTEND_HOST=127.0.0.1' "$fixture/dev/instance.conf"
 before="$(cat "$fixture/dev/secrets/database-password")"

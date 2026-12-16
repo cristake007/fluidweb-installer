@@ -182,6 +182,7 @@ instance_prepare() (
   set -C
   if ! mkdir -m 700 -- "$directory/secrets" ||
      ! instance_write_secret "$directory/secrets/database-password" ||
+     ! instance_write_secret "$directory/secrets/postgres-admin-password" ||
      ! instance_write_secret "$directory/secrets/app-secret"; then
     printf 'Configuration incomplete at %s; existing files were preserved.\n' "$directory" >&2
     return 1
@@ -191,7 +192,10 @@ instance_prepare() (
   if ! printf '%s\n' 'FORMAT_VERSION=1' 'STATE=prepared' \
       "ENVIRONMENT=$mode" "INSTANCE_NAME=$name" "DOMAIN=$domain" \
       "FRONTEND_HOST=127.0.0.1" "FRONTEND_PORT=$port" \
+      "COMPOSE_PROJECT_NAME=$name" 'COMPOSE_FILE=compose.yaml' \
+      'DATABASE_HOST=db' 'DATABASE_PORT=5432' 'DATABASE_NAME=fluidweb' 'DATABASE_USER=fluidweb' \
       'DATABASE_PASSWORD_FILE=secrets/database-password' \
+      'DATABASE_ADMIN_PASSWORD_FILE=secrets/postgres-admin-password' \
       'APP_SECRET_FILE=secrets/app-secret' > "$directory/instance.conf.tmp" ||
      ! chmod 600 -- "$directory/instance.conf.tmp" ||
      ! ln -T -- "$directory/instance.conf.tmp" "$directory/instance.conf" ||

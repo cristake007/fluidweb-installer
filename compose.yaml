@@ -1,0 +1,26 @@
+services:
+  db:
+    image: postgres:18.7-trixie
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: fluidweb
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres-admin-password
+      POSTGRES_INITDB_ARGS: "--auth-local=peer --auth-host=scram-sha-256"
+    secrets:
+      - postgres-admin-password
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "fluidweb"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
+secrets:
+  postgres-admin-password:
+    file: ./secrets/postgres-admin-password
+
+volumes:
+  db-data:

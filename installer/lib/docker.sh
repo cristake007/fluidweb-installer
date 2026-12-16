@@ -38,3 +38,16 @@ docker_compose_probe() {
   local output
   output="$(docker_probe_command "$1" compose version --short 2>/dev/null)" && [[ -n "$output" ]]
 }
+
+# Installation commands use the same explicitly selected local daemon and
+# privilege mode. No password prompt or remote context during progress.
+docker_install_command() (
+  local access="$1"
+  shift
+  unset DOCKER_CONTEXT DOCKER_HOST
+  case "$access" in
+    direct) docker --host unix:///var/run/docker.sock "$@" ;;
+    sudo) sudo -n -- docker --host unix:///var/run/docker.sock "$@" ;;
+    *) return 2 ;;
+  esac
+)
