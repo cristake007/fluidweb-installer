@@ -33,6 +33,10 @@ health_probe() {
   fi
 }
 
+health_nginx_config_exists() {
+  [[ -e "/etc/nginx/conf.d/fluidweb-$1.conf" || -L "/etc/nginx/conf.d/fluidweb-$1.conf" ]]
+}
+
 health_run_report() {
   local name="$1" directory="$2" environment="$3"
   local ids db='' backend='' frontend='' domain=''
@@ -81,7 +85,7 @@ health_run_report() {
     fi
     printf '\n%b%s%b\n' "$UI_BOLD" 'Nginx / application access' "$NC"
     health_probe 'Nginx service' 'Host service active' 'Host service inactive or status unavailable' systemctl is-active --quiet nginx
-    if [[ -e "/etc/nginx/conf.d/fluidweb-$name.conf" || -L "/etc/nginx/conf.d/fluidweb-$name.conf" ]]; then
+    if health_nginx_config_exists "$name"; then
       health_probe 'Instance virtual host' 'Matches saved instance configuration' 'Missing, changed or unverifiable vhost' health_nginx_vhost "$name" "$directory"
     else
       health_row 'Instance virtual host' SKIPPED 'Not provisioned'

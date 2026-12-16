@@ -1,89 +1,6 @@
 #!/usr/bin/env bash
-# Screen contracts: actual Bash menu functions and selector, fake infrastructure.
-# Never touch Docker, Git remotes, sudo, Nginx or /opt/fluidweb.
 set -Eeuo pipefail
-ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
-SCRIPT_DIR="$ROOT/scripts"
-for file in "$ROOT/install.sh" "$SCRIPT_DIR/admin_menu.sh" "$SCRIPT_DIR"/menus/*.sh "$SCRIPT_DIR"/lib/*.sh; do
-  bash -n "$file"
-done
-source "$SCRIPT_DIR/lib/log.sh"
-source "$SCRIPT_DIR/lib/ui.sh"
-source "$SCRIPT_DIR/lib/instance_config.sh"
-source "$SCRIPT_DIR/lib/reinstall.sh"
-for page in "$SCRIPT_DIR"/menus/*.sh; do source "$page"; done
-fixture="$(mktemp -d)"
-trap 'rm -rf -- "$fixture"' EXIT
-UI_ALTERNATE=0
-dev="$fixture/fluidweb-dev"
-prod="$fixture/fluidweb-prod"
-BACKUP_ROOT="$fixture/backups"
-backup_id=20261216T200000Z-abcdefgh
-mkdir -p "$BACKUP_ROOT/fluidweb-dev/$backup_id"
-printf '%s\n' PURPOSE=manual > "$BACKUP_ROOT/fluidweb-dev/$backup_id/manifest.conf"
-assert_contains() {
-  [[ "$1" == *"$2"* ]] || { printf 'Missing output: %s\n%s\n' "$2" "$1" >&2; exit 1; }
-}
-assert_absent() {
-  [[ "$1" != *"$2"* ]] || { printf 'Unexpected output: %s\n%s\n' "$2" "$1" >&2; exit 1; }
-}
-screen_case() {
-  local scenario="$1" input="$2"
-  shift 2
-  printf 'Testing: %s\n' "$scenario" >&2
-  printf '%s' "$input" | "$@"
-}
-# Replace infrastructure boundaries only; UI navigation and input stay real.
-instance_slot_path() {
-  case "$1" in Development) printf '%s\n' "$dev";; Production) printf '%s\n' "$prod";; *) return 1;; esac
-}
-requirements_port() { [[ "$1" != "${BUSY_PORT:-0}" ]]; }
-requirements_find_free_port() {
-  local p="$1"
-  while ! requirements_port "$p"; do p=$((p+1)); done
-  printf '%s\n' "$p"
-}
-instance_public_ipv4() { printf '%s\n' 8.8.8.8; }
-installation_prepare() { printf 'INSTALL_ARGS:%s|%s|%s|%s|%s\n' "$@"; }
-select_docker_access() { return 0; }
-run_installation_flow() ( "$@" )
-requirements_collect_system() { printf 'Operating system\tOK\tFixture Linux\n'; }
-requirements_collect_resources() { printf 'CPU\tOK\tFixture\n'; }
-requirements_default_ports() { printf 'HTTP port 80\tFREE\tFixture\n'; }
-requirements_collect_dependencies() { printf 'Docker CLI\tFOUND\tFixture\n'; }
-lifecycle_status() { printf '%s\n' Healthy; }
-lifecycle_change() { printf 'LIFECYCLE:%s|%s|%s|%s\n' "$1" "$2" "$3" "$4"; }
-reinstall_check_runtime() { return 0; }
-reinstall_check_resources() { printf '%s\n' present; }
-uninstall_check_instance() { printf '%s\n' verified; }
-uninstall_instance() { printf 'UNINSTALL_CALLED\n'; }
-application_prepare() { printf 'APPLICATION_PREPARE_CALLED\n'; }
-database_reinstall() { printf 'REINSTALL_CALLED\n'; }
-orphan_preflight() { printf '%s\n' verified; }
-orphan_reset() { printf 'ORPHAN_RESET_CALLED\n'; }
-backup_storage() { printf '%s\n' "$BACKUP_ROOT/$1"; }
-backup_bundle_path() {
-  local path="$BACKUP_ROOT/$1/$2"
-  [[ -d "$path" ]] || return 1
-  printf '%s\n' "$path"
-}
-backup_create() { printf 'BACKUP_CREATE_CALLED\n'; }
-backup_verify() { printf 'BACKUP_VERIFY:%s\n' "$4"; }
-backup_restore() { printf 'BACKUP_RESTORE:%s\n' "$5"; }
-backup_delete() { printf 'BACKUP_DELETE:%s\n' "$2"; }
-logs_stream() { printf 'LOGS:%s|%s|%s\n' "$4" "$5" "$6"; }
-lifecycle_verified_ids() { printf 'db||\n'; }
-lifecycle_service_status() { printf '%s\n' Healthy; }
-health_database_query() { return 0; }
-application_source() { printf '%s/source\n' "$1"; }
-update_revision() { printf 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n'; }
-update_fetch() { printf 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n'; }
-update_scope() { printf 'metadata\n'; }
-update_git() { if [[ "$2" == symbolic-ref ]]; then printf 'dev\n'; else printf 'CHANGE_FIXTURE\n'; fi; }
-update_history_file() { printf '%s/update-history.tsv\n' "$1"; }
-update_worktree_clean() { return 0; }
-update_apply() { printf 'UPDATE_APPLY_CALLED\n'; }
-
+source "$(dirname -- "${BASH_SOURCE[0]}")/fixtures/screen.sh"
 out="$(screen_case 'Main menu / exit' $'back\n' main)"
 for label in 'Installation & Administration' 'New installation' 'Manage installations' 'System requirements' Exit; do assert_contains "$out" "$label"; done
 assert_absent "$out" 'UI PREVIEW'
@@ -93,36 +10,50 @@ assert_contains "$out" 'Development - editable sources'
 assert_contains "$out" 'Production - versioned release'
 assert_absent "$out" ' / Configuration'
 
-printf -v input 'development\n%s\nlocal\n8090\ninstall\n' "$dev"
+printf -v input 'development\n\n%s\nlocal\n8090\ninstall\n' "$dev"
 out="$(screen_case 'Development / editable runtime and port / review / install' "$input" new_installation_flow)"
 for label in 'Runtime directory [' 'Local frontend upstream port [' 'Development / Review' 'http://127.0.0.1' '127.0.0.1:8090'; do assert_contains "$out" "$label"; done
 assert_contains "$out" "INSTALL_ARGS:Development|fluidweb-dev|$dev|127.0.0.1|8090"
 
-printf -v input 'development\n%s\npublic\n8091\nback\n' "$dev"
+printf -v input 'development\n\n%s\npublic\n8091\nback\n' "$dev"
 out="$(screen_case 'Development / public IPv4 / cancel' "$input" new_installation_flow)"
 assert_contains "$out" 'Detected public IPv4: 8.8.8.8'
 assert_contains "$out" 'http://8.8.8.8'
 assert_absent "$out" INSTALL_ARGS
 
-printf -v input 'production\n%s\napp.example.com\n8092\ninstall\n' "$prod"
+printf -v input 'production\n\n%s\napp.example.com\n8092\ninstall\n' "$prod"
 out="$(screen_case 'Production / editable runtime, domain and port' "$input" new_installation_flow)"
 assert_contains "$out" 'Production domain ['
 assert_contains "$out" 'Local frontend upstream port ['
 assert_contains "$out" 'https://app.example.com (TLS configuration pending)'
 assert_contains "$out" "INSTALL_ARGS:Production|fluidweb-prod|$prod|app.example.com|8092"
 
-printf -v input 'development\n%s\nlocal\n80\n\nlocal\n8093\nedit\n\nlocal\n8094\ninstall\n' "$dev"
+printf -v input 'development\n\n%s\nlocal\n80\n\n\nlocal\n8093\nedit\n\n\nlocal\n8094\ninstall\n' "$dev"
 out="$(screen_case 'Configuration / invalid port / edit / preserve path' "$input" new_installation_flow)"
 assert_contains "$out" 'Enter an upstream port between 1024 and 65535.'
 assert_contains "$out" "INSTALL_ARGS:Development|fluidweb-dev|$dev|127.0.0.1|8094"
 
-printf -v input 'development\n%s\nlocal\n\nback\n' "$dev"
+printf -v input 'development\n\n%s\nlocal\n\nback\n' "$dev"
 out="$(BUSY_PORT=8080 screen_case 'Configuration / occupied port fallback' "$input" new_installation_flow)"
 assert_contains "$out" 'Local frontend upstream port [8081]'
 assert_absent "$out" INSTALL_ARGS
 out="$(screen_case 'Configuration / field back' $'development\n:back\n' new_installation_flow)"
 assert_absent "$out" 'Development / Review'
 assert_absent "$out" INSTALL_ARGS
+
+printf -v input 'development\nteam-dev\n%s/team-dev\npublic\n8095\nedit\n\n\n\n\ninstall\n' "$fixture"
+out="$(screen_case 'Custom identity / preserve public access and port through Edit' "$input" new_installation_flow)"
+assert_contains "$out" 'Instance name [team-dev]'
+assert_contains "$out" "Runtime directory [$fixture/team-dev]"
+assert_contains "$out" 'Select action [public]'
+assert_contains "$out" "INSTALL_ARGS:Development|team-dev|$fixture/team-dev|8.8.8.8|8095"
+
+printf -v input 'production\nInvalid!\nteam-prod\n%s/team-prod\nbad/domain\n\n\napp.example.com\n8125\n\n\n\n8126\ninstall\n' "$fixture"
+out="$(BUSY_PORT=8125 screen_case 'Production / invalid identity, domain and occupied override' "$input" new_installation_flow)"
+assert_contains "$out" 'Invalid instance name.'
+assert_contains "$out" 'Enter a domain without scheme, path or port.'
+assert_contains "$out" 'Upstream port 8125 already has a TCP listener.'
+assert_contains "$out" "INSTALL_ARGS:Production|team-prod|$fixture/team-prod|app.example.com|8126"
 
 out="$(screen_case 'Manage installations / missing slots' $'back\n' manage_installations)"
 assert_contains "$out" 'Manage Installations'
@@ -248,4 +179,7 @@ assert_contains "$out" 'Docker Engine'
 assert_contains "$out" '[ RUNNING ]'
 assert_contains "$out" '[ OK ]'
 assert_contains "$out" '[ FAILED ]'
+source "$SCRIPT_DIR/tests/fixtures/operation-scenarios.sh"
+source "$SCRIPT_DIR/tests/fixtures/install-scenarios.sh"
+python3 "$SCRIPT_DIR/tests/terminal.py"
 printf '%s\n' 'Menu preview smoke tests passed.'

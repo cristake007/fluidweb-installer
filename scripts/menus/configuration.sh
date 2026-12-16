@@ -14,8 +14,8 @@ new_installation_flow() {
     development) mode=Development; default_port=8080; domain='' ;;
     production) mode=Production; default_port=8081; domain='' ;;
   esac
-  name="$(instance_slot_name "$mode")" || return 0
   directory="$(instance_slot_path "$mode")" || { echo_error 'Runtime slot registry is unavailable.'; pause; return 0; }
+  name="${directory##*/}"
   if ! error="$(instance_check_runtime_target "$directory" 2>&1)"; then
     echo_error "$mode installation slot is already occupied or unavailable."
     printf '%s\n' "$error" 'Use Manage installations for an existing installation.'
@@ -24,17 +24,24 @@ new_installation_flow() {
     fi
     pause; return 0
   fi
+  access_mode=local
+  local previous_name
   port=''
   while true; do
     ui_screen "New Installation / $mode / Configuration" ''
     printf '%s\n\n' 'Press Enter to accept a default; type :back in any field to go back.'
-    printf '%-22s %s\n\n' 'Instance:' "$name"
+    previous_name="$name"
+    ui_field name 'Instance name' "$name" || return 0
+    if ! instance_name_valid "$mode" "$name"; then
+      echo_error 'Invalid instance name.'; name="$previous_name"; pause; continue
+    fi
+    if [[ "$directory" == */"$previous_name" ]]; then directory="${directory%/*}/$name"; fi
     ui_field directory 'Runtime directory' "$directory" || return 0
     if ! error="$(instance_slot_candidate "$mode" "$name" "$directory" 2>&1)"; then
       echo_error "$error"; pause; continue
     fi
     if [[ "$mode" == Development ]]; then
-      menu_select access_mode local \
+      menu_select access_mode "$access_mode" \
         'local|Localhost (local access only)' \
         'public|Public IP (automatic detection)' 'back|Back' || return 0
       case "$access_mode" in

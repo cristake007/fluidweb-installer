@@ -1,6 +1,0 @@
-/target/
-/vendor/
-/var/
-/.env.local
-/.env.local.php
-/.env.*.local

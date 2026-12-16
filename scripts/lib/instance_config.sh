@@ -10,30 +10,43 @@ instance_slot_name() {
   esac
 }
 
+instance_slot_file() {
+  local key
+  key="$(instance_slot_name "$1")" || return 1
+  printf '/opt/fluidweb/.%s.path\n' "$key"
+}
+
+instance_name_valid() {
+  local mode="$1" name="$2" default
+  default="$(instance_slot_name "$mode")" || return 1
+  [[ "$name" =~ ^[a-z][a-z0-9_-]{1,62}$ && "$name" != backups &&
+     ( "$name" == "$default" || ( "$name" != fluidweb-dev && "$name" != fluidweb-prod ) ) ]]
+}
+
 # One slot per environment; path is persisted independently of runtime files.
 instance_slot_candidate() {
-  local mode="$1" name="$2" directory="$3" expected
-  expected="$(instance_slot_name "$mode")" || return 1
-  [[ "$name" == "$expected" && "${directory##*/}" == "$name" &&
+  local mode="$1" name="$2" directory="$3"
+  instance_name_valid "$mode" "$name" || { echo 'Invalid instance name.' >&2; return 1; }
+  [[ "${directory##*/}" == "$name" &&
      "$directory" =~ ^/[a-zA-Z0-9._/-]+$ && "$directory" != *//* &&
      "$directory" != */./* && "$directory" != */../* &&
      "$directory" != "/opt/fluidweb/backups/"* ]] || {
-    printf 'Choose an absolute runtime path ending in %s.\n' "$expected" >&2; return 1;
+    printf 'Choose an absolute runtime path ending in %s.\n' "$name" >&2; return 1;
   }
 }
 
 instance_slot_path() {
   local name file directory
   name="$(instance_slot_name "$1")" || return 1
-  file="/opt/fluidweb/.$name.path"
+  file="$(instance_slot_file "$1")" || return 1
   instance_trusted_runtime_parent || return 1
   if [[ -e "$file" || -L "$file" ]]; then
     [[ -f "$file" && ! -L "$file" && "$(stat -c '%u:%a:%h' "$file")" == 0:644:1 ]] || return 1
     directory="$(cat -- "$file")" || return 1
-    instance_slot_candidate "$1" "$name" "$directory" || return 1
+    instance_slot_candidate "$1" "${directory##*/}" "$directory" || return 1
     printf '%s\n' "$directory"
   else
-    printf '/opt/fluidweb/%s\n' "$name"
+    printf '%s/%s\n' "${file%/*}" "$name"
   fi
 }
 
@@ -44,30 +57,41 @@ instance_slot_validate() {
   [[ "$directory" == "$expected" ]] || return 1
 }
 
-instance_slot_register() {
-  local mode="$1" name="$2" directory="$3" current file
+# The two slots share Docker and backup namespaces. Serialize reservations
+# on the trusted registry directory so two installers cannot claim one name.
+instance_slot_register() (
+  local mode="$1" name="$2" directory="$3" current file base other_mode other lock_fd
   instance_slot_candidate "$mode" "$name" "$directory" || return 1
-  current="$(instance_slot_path "$mode")" || return 1
-  [[ "$directory" != "$current" ]] || return 0
-  file="/opt/fluidweb/.$name.path"
-  # Never replace a registered path or bypass a residual default slot.
-  [[ "$current" == "/opt/fluidweb/$name" &&
-     ! -e "$current" && ! -L "$current" &&
-     ! -e "$file" && ! -L "$file" ]] || return 1
-  if [[ ! -d /opt/fluidweb ]]; then
-    host_dependencies_root mkdir -m 755 -- /opt/fluidweb || return 1
+  file="$(instance_slot_file "$mode")" || return 1
+  base="${file%/*}"
+  instance_trusted_runtime_parent || return 1
+  if [[ ! -d "$base" ]]; then
+    host_dependencies_root mkdir -m 755 -- "$base" || [[ -d "$base" ]] || return 1
   fi
   instance_trusted_runtime_parent || return 1
-  # The privileged command writes only a fixed registry filename, exclusively.
+  exec {lock_fd}<"$base" || return 1
+  flock -x "$lock_fd" || return 1
+  current="$(instance_slot_path "$mode")" || return 1
+  if [[ -e "$file" || -L "$file" ]]; then
+    [[ "$directory" == "$current" ]]
+    return
+  fi
+  [[ "$directory" == "$current" || ( ! -e "$current" && ! -L "$current" ) ]] || return 1
+  other_mode=Development
+  [[ "$mode" != Development ]] || other_mode=Production
+  other="$(instance_slot_path "$other_mode")" || return 1
+  [[ "${other##*/}" != "$name" && "$directory" != "$other/"* && "$other" != "$directory/"* ]] || {
+    echo 'Runtime name or directory overlaps the other environment.' >&2; return 1;
+  }
   printf '%s\n' "$directory" | host_dependencies_root bash -c 'umask 022; set -C; cat > "$1"' bash "$file" || return 1
   instance_slot_validate "$mode" "$name" "$directory"
-}
+)
 
 instance_slot_unregister() {
   local mode="$1" name="$2" directory="$3" file
   instance_slot_validate "$mode" "$name" "$directory" || return 1
   [[ ! -e "$directory" && ! -L "$directory" ]] || return 1
-  file="/opt/fluidweb/.$name.path"
+  file="$(instance_slot_file "$1")" || return 1
   if [[ -e "$file" || -L "$file" ]]; then
     host_dependencies_root rm -- "$file" || return 1
   fi

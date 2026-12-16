@@ -1,2 +1,0 @@
-# FluidWeb frontend
-The installer initializes the native Angular CLI 22.3.1 workspace in Docker on first use, including the original welcome page and package-lock.json. The workspace is written here as the host operator, and reused subsequently. Commit the generated source and lockfile after successful initialization. NG-ZORRO and Native Federation remain selected technologies for the actual application shell, not prerequisites for this default page.

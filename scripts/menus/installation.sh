@@ -13,19 +13,21 @@ select_docker_access() {
     *) echo_error 'Local Docker daemon is unavailable; an existing daemon will not be restarted automatically.'; return 1 ;;
   esac
   if (( rc == 0 )) && { [[ -z "$purpose" ]] || (( EUID == 0 )); }; then return 0; fi
-  if [[ ! -t 0 || ! -t 1 ]] || ! type -P sudo >/dev/null 2>&1; then
-    echo_error 'This operation requires interactive sudo approval.'
-    return 1
+  if [[ "${2:-}" != approved ]]; then
+    if [[ ! -t 0 || ! -t 1 ]] || ! type -P sudo >/dev/null 2>&1; then
+      echo_error 'This operation requires interactive sudo approval.'
+      return 1
+    fi
+    if (( rc == 2 )); then
+      message='Approve sudo for Docker'
+      [[ -z "$purpose" ]] || message="$message and $purpose"
+    else
+      message="Approve sudo for $purpose"
+    fi
+    printf '%s\n\n' "$message."
+    menu_select choice back 'sudo|Use sudo' 'back|Cancel' || return 1
+    [[ "$choice" == sudo ]] && sudo -v || return 1
   fi
-  if (( rc == 2 )); then
-    message='Approve sudo for Docker'
-    [[ -z "$purpose" ]] || message="$message and $purpose"
-  else
-    message="Approve sudo for $purpose"
-  fi
-  printf '%s\n\n' "$message."
-  menu_select choice back 'sudo|Use sudo' 'back|Cancel' || return 1
-  [[ "$choice" == sudo ]] && sudo -v || return 1
   if (( rc == 2 )); then
     docker_access_probe sudo || { echo_error 'Docker is not accessible through sudo.'; return 1; }
     DOCKER_ACCESS=sudo
@@ -34,7 +36,7 @@ select_docker_access() {
 
 # UI only: show the package plan, obtain approval, then delegate to the library.
 prepare_host_dependencies() {
-  local mode="$1" plan choice log error
+  local mode="$1" plan choice log error approval_result="${2:-}"
   if ! plan="$(host_dependencies_plan "$mode" 2>&1)"; then
     echo_error "$plan"; return 1
   fi
@@ -43,6 +45,9 @@ prepare_host_dependencies() {
   printf '%s\n\n' 'The following missing packages will be installed using the configured APT repositories:'
   printf '%s\n\n' "$plan"
   printf '%s\n\n' 'Existing Docker installations will not be replaced. New packages may start their services.'
+  if [[ -n "$approval_result" ]] && (( EUID != 0 )); then
+    echo_info 'Approval also covers Docker, runtime registration and any Nginx setup for this installation.'
+  fi
   menu_select choice back 'install|Install missing host dependencies' 'back|Cancel' || return 1
   [[ "$choice" == install ]] || return 130
   if (( EUID != 0 )); then
@@ -50,6 +55,7 @@ prepare_host_dependencies() {
       echo_error 'Installing host packages requires approved sudo access.'; return 1
     fi
   fi
+  if [[ -n "$approval_result" ]]; then printf -v "$approval_result" '%s' approved; fi
   log="$(umask 077; mktemp /tmp/fluidweb-host-dependencies.XXXXXXXX.log)" || return 1
   ui_progress_init 'Host Dependencies'
   ui_progress_update 0 RUNNING
@@ -84,8 +90,8 @@ installation_prepare() {
   if [[ "$(uname -s 2>/dev/null)" != Linux ]]; then
     echo_error 'Linux is required.'; pause; return 0
   fi
-  local dependency_rc=0
-  prepare_host_dependencies "$mode" || dependency_rc=$?
+  local dependency_rc=0 dependency_approval=''
+  prepare_host_dependencies "$mode" dependency_approval || dependency_rc=$?
   if (( dependency_rc == 130 )); then return 130; fi
   if (( dependency_rc != 0 )); then pause; return 0; fi
   if ! plan="$(instance_runtime_plan "$directory" "$name" 2>&1)"; then
@@ -93,15 +99,15 @@ installation_prepare() {
   fi
   registered="$(instance_slot_path "$mode")" || { echo_error 'Runtime slot registry is unavailable.'; pause; return 0; }
   if [[ "$directory" != "$registered" ]] &&
-     [[ -e "$registered" || -L "$registered" || -e "/opt/fluidweb/.$name.path" || -L "/opt/fluidweb/.$name.path" ]]; then
+     [[ -e "$registered" || -L "$registered" || -e "$(instance_slot_file "$mode")" ]]; then
     echo_error 'This environment already has a registered runtime. Use Manage installations.'
     pause; return 0
   fi
-  if [[ "$plan" == sudo || "$directory" != "$registered" ]]; then purpose='runtime preparation and registration'; fi
+  purpose='runtime preparation and registration'
   if [[ "$mode" == Development ]]; then
-    if [[ -n "$purpose" ]]; then purpose+=' and Nginx'; else purpose='Nginx'; fi
+    purpose+=' and Nginx'
   fi
-  if ! select_docker_access "$purpose"; then pause; return 0; fi
+  if ! select_docker_access "$purpose" "$dependency_approval"; then pause; return 0; fi
   if ! error="$(host_dependencies_validate "$mode" "$DOCKER_ACCESS" 2>&1)"; then
     echo_error "$error"; pause; return 0
   fi
@@ -109,12 +115,12 @@ installation_prepare() {
     echo_error "Cannot use Docker project $name. $error"; pause; return 0
   fi
   if [[ "$plan" == sudo ]]; then approval=sudo; fi
-  if ! instance_prepare_runtime_path "$mode" "$name" "$directory" "$domain" "$port" "$SCRIPT_DIR/.." "$approval"; then
-    echo_error 'Runtime directory preparation failed.'; pause; return 0
-  fi
   if ! instance_slot_register "$mode" "$name" "$directory"; then
     echo_error 'Could not register the runtime directory. No database was created.'
     pause; return 0
+  fi
+  if ! instance_prepare_runtime_path "$mode" "$name" "$directory" "$domain" "$port" "$SCRIPT_DIR/.." "$approval"; then
+    echo_error 'Runtime directory preparation failed.'; pause; return 0
   fi
   if [[ "$mode" == Production ]]; then
     stages=('Linux / upstream validation' 'Host Dependencies' 'Docker daemon access' 'Instance configuration' 'Database')
@@ -163,20 +169,6 @@ installation_prepare() {
   fi
   printf '\n'
   pause
-}
-
-# Nginx host changes require explicit authorization for a standard operator.
-approve_nginx_access() {
-  local choice message="${1:-Approve installing or updating the instance Nginx vhost on port 80.}"
-  (( EUID != 0 )) || return 0
-  if [[ ! -t 0 || ! -t 1 ]] || ! type -P sudo >/dev/null 2>&1; then
-    echo_error 'Nginx configuration requires interactive sudo approval.'
-    return 1
-  fi
-  ui_screen 'Installation / Nginx access' ''
-  echo_info "$message"
-  menu_select choice back 'sudo|Use sudo for Nginx' 'back|Cancel' || return 1
-  [[ "$choice" == sudo ]] && sudo -v
 }
 
 # Presentation only. Called after the corresponding infrastructure checks pass.

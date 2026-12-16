@@ -12,8 +12,8 @@ The test suite uses real Bash menu functions, input parsing, action IDs, and ter
 | --- | --- |
 | Main | entries and Exit |
 | Environment | choices and Back |
-| Development configuration | runtime path, local/public access, port override, invalid/busy port, Edit and Back; actual arguments sent to install |
-| Production configuration | runtime path, domain, port, review and install arguments |
+| Development configuration | editable name and runtime path, local/public access, port override, invalid/busy port, Edit and Back; actual arguments sent to install |
+| Production configuration | editable name, runtime path, domain, port, review and install arguments |
 | Management overview | absent and configured slots, open instance, Back |
 | Instance menu | action labels and Start/Stop/Restart dispatch |
 | Log viewer | installation/container, recent/live and return |
@@ -26,10 +26,16 @@ The test suite uses real Bash menu functions, input parsing, action IDs, and ter
 | Requirements | sections and refresh |
 | ANSI primitives | arrow/ESC decoder, selection, boundaries, redraw and progress transitions |
 
-## Open acceptance criteria — not covered/passed
+## Additional regression scenarios
 
-- Restore an editable **instance name**, with defaults `fluidweb-dev` and `fluidweb-prod`. The current code hardcodes those identifiers. This is a genuine missing field, not a cosmetic change: the registry, Compose project, backup storage and orphan identification must be consistent. Keep one slot per environment unless explicitly changed. Test custom identity and exact persisted name/path, then all management dispatch and cleanup. Do not mark accepted until implemented and tested.
-- Confirm successful and failed operations (including UI summaries), confirmation/cancel and error paths for each operation. Cover real sudo approval count through a terminal fixture, full ANSI pages in PTY, and host-level integration independently.
-- Verify the port prompt and custom runtime interactively on the actual terminal; the plain-mode test verifies the shared input contract, not full terminal rendering.
+The screen suite sources private fixtures for management operations and installation stages. It checks custom identity and exact management arguments, confirmed and canceled destructive actions, successful and failed operations, stage diagnostics, both installation summaries, and Development health results. The configuration cases include malformed inputs, unavailable ports, custom runtime parents, and Edit with public access selected.
 
-For a new screen or field, add a scenario that fails if the field is removed, if an entered value is ignored, or if Back invokes a mutation. Do not adapt a test merely to make unintended UI changes pass. Do not claim every screen/branch is covered just because this inventory exists.
+The mandatory runner also executes `scripts/tests/terminal.py` with Python's standard-library pseudo-terminal. It drives the main menu, Development configuration, Review and Escape, clean reinstall cancellation, first-use backup storage and the Production package-installation flow. It checks the alternate buffer sequences and counts calls to an executable sudo fixture.
+
+Run `bash scripts/tests/instance-config.sh` for registry compatibility, persistence and release. It exercises the real slot logic with private records and a fixture for privileged writes and file ownership. Every fixture runtime needs a temporary parent outside Git worktrees.
+
+## Remaining integration coverage
+
+Real Docker builds, Nginx reloads, privileged filesystem ownership, package installation, live stream interrupts, and database export/restore require independent host verification. The PTY checks selected full-page flows. Terminal resizing, different emulators and signal delivery during long-running operations still need manual verification.
+
+For a new screen or field, exercise the actual selector, validate the selected values at the operation boundary, and assert that Cancel or Back prevents the operation.

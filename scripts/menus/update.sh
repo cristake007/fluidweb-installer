@@ -75,7 +75,7 @@ instance_update_action() {
         menu_select confirmation back 'confirm|Install update' 'back|Cancel' || return 0
         [[ "$confirmation" == confirm ]] || continue
         if [[ "$scope" != metadata ]]; then
-          if ! select_docker_access || ! backup_menu_storage "$name"; then pause; continue; fi
+          if ! backup_select_access "$name"; then pause; continue; fi
         fi
         set +e
         run_installation_flow update_apply "$name" "$directory" "$root" "$current" "$target" "$scope"

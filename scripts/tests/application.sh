@@ -4,6 +4,9 @@ set -Eeuo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 source "$ROOT/scripts/lib/progress.sh"
 source "$ROOT/scripts/lib/application.sh"
+# The installer distribution owns templates and orchestration, not app sources.
+[[ -z "$(git -C "$ROOT" ls-files -- backend frontend docker)" ]]
+
 source "$ROOT/scripts/lib/update.sh"
 fixture="$(mktemp -d)"
 trap 'rm -rf -- "$fixture"' EXIT

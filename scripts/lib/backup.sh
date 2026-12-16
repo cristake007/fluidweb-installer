@@ -4,7 +4,7 @@ BACKUP_ROOT=/opt/fluidweb/backups
 
 backup_storage() {
   local name="$1" path
-  case "$name" in fluidweb-dev|fluidweb-prod) ;; *) return 1 ;; esac
+  [[ "$name" =~ ^[a-z][a-z0-9_-]{1,62}$ && "$name" != backups ]] || return 1
   instance_trusted_runtime_parent || return 1
   [[ -d "$BACKUP_ROOT" && ! -L "$BACKUP_ROOT" &&
      "$(realpath -e -- "$BACKUP_ROOT")" == "$BACKUP_ROOT" &&
@@ -18,7 +18,7 @@ backup_storage() {
 
 backup_prepare_storage() {
   local name="$1" path="$BACKUP_ROOT/$1" group
-  case "$name" in fluidweb-dev|fluidweb-prod) ;; *) return 1 ;; esac
+  [[ "$name" =~ ^[a-z][a-z0-9_-]{1,62}$ && "$name" != backups ]] || return 1
   instance_trusted_runtime_parent || return 1
   if [[ ! -e "$BACKUP_ROOT" && ! -L "$BACKUP_ROOT" ]]; then
     host_dependencies_root mkdir -m 755 -- "$BACKUP_ROOT" || return 1

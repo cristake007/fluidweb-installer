@@ -104,11 +104,11 @@ orphan_reset() (
        ! -e "$directory/instance.conf" && ! -L "$directory/instance.conf" ]] || return 1
     # Keep residual data as-is; do not recursively chmod/chown/delete it.
     if [[ "$directory" == "/opt/fluidweb/$name" ]]; then
-      quarantine="$(host_dependencies_root mktemp -d "/opt/fluidweb/.fluidweb-dev-recovery.XXXXXXXX")" || return 1
+      quarantine="$(host_dependencies_root mktemp -d "/opt/fluidweb/.${name}-recovery.XXXXXXXX")" || return 1
       host_dependencies_root mv -T -- "$directory" "$quarantine/runtime" || return 1
     else
       [[ -O "$directory" && -w "${directory%/*}" ]] || return 1
-      quarantine="$(mktemp -d "${directory%/*}/.fluidweb-dev-recovery.XXXXXXXX")" || return 1
+      quarantine="$(mktemp -d "${directory%/*}/.${name}-recovery.XXXXXXXX")" || return 1
       mv -T -- "$directory" "$quarantine/runtime" || return 1
     fi
     printf 'Residual runtime preserved: %s/runtime\n' "$quarantine"

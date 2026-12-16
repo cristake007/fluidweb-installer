@@ -87,12 +87,53 @@ instance_prepare_runtime_path Development fluidweb-test "$fixture/planned" fluid
   if instance_prepare_runtime_path Development fluidweb-test /opt/fluidweb/fluidweb-test fluidweb.localhost 8080 "$fixture/repo" sudo 2>/dev/null; then exit 1; fi
   if grep -q chown "$fixture/sudo.calls"; then exit 1; fi
 )
-printf '%s\n' 'Instance configuration tests passed.' 
 
-# Fixed identity, editable location: pure validation with no host changes.
+# Reserved environment defaults and normalized runtime locations.
 instance_slot_candidate Development fluidweb-dev /srv/fluidweb-dev
 instance_slot_candidate Production fluidweb-prod /srv/apps/fluidweb-prod
 for path in /srv/wrong /srv/../fluidweb-dev /srv//fluidweb-dev /opt/fluidweb/backups/fluidweb-dev; do
   if instance_slot_candidate Development fluidweb-dev "$path" >/dev/null 2>&1; then exit 1; fi
 done
 if instance_slot_candidate Production fluidweb-dev /srv/fluidweb-dev >/dev/null 2>&1; then exit 1; fi
+
+# Exercise the real record parser, reservation lock and release against a private
+# registry. Only the privileged boundary and root ownership lookup are fixtures.
+(
+  registry="$fixture/registry"
+  mkdir -p "$fixture/instances"
+  instance_slot_file() { printf '%s/.%s.path\n' "$registry" "$(instance_slot_name "$1")"; }
+  instance_trusted_runtime_parent() { return 0; }
+  host_dependencies_root() { "$@"; }
+  stat() {
+    if [[ "$1" == -c && "$2" == '%u:%a:%h' ]]; then
+      command stat -c '0:%a:%h' "$3"
+    else command stat "$@"; fi
+  }
+  runtime="$fixture/instances/team-dev"
+  instance_slot_register Development team-dev "$runtime"
+  [[ "$(cat "$registry/.fluidweb-dev.path")" == "$runtime" ]]
+  instance_prepare Development team-dev "$runtime" 127.0.0.1 8090 "$fixture/repo"
+  grep -Fxq INSTANCE_NAME=team-dev "$runtime/instance.conf"
+  grep -Fxq COMPOSE_PROJECT_NAME=team-dev "$runtime/instance.conf"
+  instance_slot_validate Development team-dev "$runtime"
+  source "$ROOT/scripts/lib/reinstall.sh"
+  source "$ROOT/scripts/lib/nginx.sh"
+  printf '%s\n' FLUIDWEB_BACKEND_PORT=9080 > "$runtime/backend.env"
+  nginx_render team-dev "$runtime" "$ROOT" > "$fixture/nginx.conf"
+  grep -Fxq '# Managed FluidWeb Development instance: team-dev' "$fixture/nginx.conf"
+  grep -Fq 'proxy_pass http://127.0.0.1:8090;' "$fixture/nginx.conf"
+  if instance_slot_register Production team-dev "$fixture/team-dev"; then exit 1; fi
+  if instance_slot_register Development different "$fixture/different"; then exit 1; fi
+  if instance_slot_unregister Development team-dev "$runtime"; then exit 1; fi
+  mv "$runtime" "$fixture/quarantined"
+  instance_slot_unregister Development team-dev "$runtime"
+  [[ ! -e "$registry/.fluidweb-dev.path" ]]
+
+  # Both legacy forms continue to resolve without migration.
+  [[ "$(instance_slot_path Development)" == "$registry/fluidweb-dev" ]]
+  legacy="$fixture/instances/fluidweb-prod"
+  printf '%s\n' "$legacy" > "$registry/.fluidweb-prod.path"
+  chmod 644 "$registry/.fluidweb-prod.path"
+  instance_slot_validate Production fluidweb-prod "$legacy"
+)
+printf '%s\n' 'Instance configuration tests passed.'

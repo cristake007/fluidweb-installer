@@ -34,14 +34,16 @@ cleanup() {
 trap cleanup EXIT
 frontend="$(requirements_find_free_port 8080)"
 instance_prepare Development "$name" "$runtime" fluidweb.localhost "$frontend" "$ROOT"
-# Offline test fixture; the real private repository is not required by CI.
-# The fixture is a separate application checkout, not the installer root.
-mkdir "$runtime/source"
-cp -a "$ROOT/backend" "$ROOT/docker" "$ROOT/frontend" "$runtime/source/"
-git -C "$runtime/source" init -q -b dev
-git -C "$runtime/source" remote add origin "$APPLICATION_REPOSITORY"
-git -C "$runtime/source" add backend docker frontend
-git -C "$runtime/source" -c user.name=Fixture -c user.email=fixture@example.invalid commit -qm 'Application fixture'
+# Use the actual application repository. An optional verified local checkout
+# keeps CI independent of network access during Docker provisioning.
+if [[ -n "${FLUIDWEB_TEST_APP_SOURCE:-}" ]]; then
+  application_checkout_valid "$FLUIDWEB_TEST_APP_SOURCE"
+  git clone --local --no-hardlinks --branch "$APPLICATION_BRANCH" -- "$FLUIDWEB_TEST_APP_SOURCE" "$runtime/source"
+  git -C "$runtime/source" remote set-url origin "$APPLICATION_REPOSITORY"
+  application_source "$runtime" >/dev/null
+else
+  application_prepare "$runtime"
+fi
 database_install "$name" "$runtime" "$ROOT"
 backend_install "$name" "$runtime" "$ROOT"
 identity="$(backend_runtime_identity)"

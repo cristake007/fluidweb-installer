@@ -2,17 +2,19 @@
 # Explicit backup actions, using the existing foreground-operation boundary.
 
 backup_menu_storage() {
-  local name="$1" choice approval="${2:-}"
+  local name="$1"
   if backup_storage "$name" >/dev/null 2>&1; then return 0; fi
-  if (( EUID != 0 )) && [[ "$approval" != approved ]]; then
-    echo_info "Prepare private backup storage under $BACKUP_ROOT?"
-    menu_select choice back 'sudo|Prepare backup storage with sudo' 'back|Cancel' || return 1
-    [[ "$choice" == sudo ]] && sudo -v || return 1
-  fi
   backup_prepare_storage "$name" >/dev/null || {
     echo_error 'Backup storage is unavailable or has unexpected ownership/permissions.'
     return 1
   }
+}
+
+# Resolve Docker and any first-use storage privilege in one approval.
+backup_select_access() {
+  local name="$1" purpose=''
+  if ! backup_storage "$name" >/dev/null 2>&1; then purpose='backup storage'; fi
+  select_docker_access "$purpose" && backup_menu_storage "$name"
 }
 
 backup_list_ids() (
@@ -101,7 +103,7 @@ instance_backup_action() {
         echo_info 'Running application containers will be stopped temporarily; PostgreSQL remains running.'
         menu_select confirmation back 'confirm|Create backup' 'back|Cancel' || return 0
         [[ "$confirmation" == confirm ]] || continue
-        if ! backup_menu_storage "$name"; then pause; continue; fi ;;
+        if ! backup_select_access "$name"; then pause; continue; fi ;;
       restore|verify|delete)
         case "$choice" in
           restore) action='Restore backup' ;;
@@ -121,7 +123,7 @@ instance_backup_action() {
           [[ "$confirmation" == "$id" ]] || { echo_info 'Canceled.'; pause; continue; }
         fi ;;
     esac
-    if [[ "$choice" != delete ]] && ! select_docker_access; then pause; continue; fi
+    if [[ "$choice" != delete && "$choice" != create ]] && ! select_docker_access; then pause; continue; fi
     # Keep the operation and its result inside the installer screen.
     set +e
     run_installation_flow backup_run_operation "$action" "$name" "$directory" "$environment" "$root" "$id" "$confirmation"

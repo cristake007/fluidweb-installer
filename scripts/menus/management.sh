@@ -3,10 +3,11 @@
 # Sourced by admin_menu.sh; do not execute directly.
 
 orphan_recovery_action() {
-  local name=fluidweb-dev directory root ids confirmation='' choice output
+  local name directory root ids confirmation='' choice output
   directory="$(instance_slot_path Development)" || return 0
+  name="${directory##*/}"
   root="$(realpath -e -- "$SCRIPT_DIR/..")" || return 0
-  ui_screen 'Manage / fluidweb-dev / Orphan recovery' ''
+  ui_screen "Manage / $name / Orphan recovery" ''
   echo_info 'This operation is only for a Development slot whose instance metadata is missing.'
   if ! select_docker_access 'runtime cleanup, Nginx and backup storage'; then pause; return 0; fi
   if ! ids="$(orphan_preflight "$name" "$directory" "$root" 2>&1)"; then
@@ -20,8 +21,8 @@ orphan_recovery_action() {
   [[ "$choice" == recover ]] || return 0
   ui_field confirmation "Type $name to confirm removal of the old Development database" '' || return 0
   [[ "$confirmation" == "$name" ]] || { echo_info 'Recovery canceled.'; pause; return 0; }
-  if ! backup_menu_storage "$name" approved; then pause; return 0; fi
-  ui_screen 'Manage / fluidweb-dev / Orphan recovery' ''
+  if ! backup_menu_storage "$name"; then pause; return 0; fi
+  ui_screen "Manage / $name / Orphan recovery" ''
   if orphan_reset "$name" "$directory" "$root" "$ids" "$confirmation"; then
     echo_success 'Development slot released. Return to New installation.'
   else
@@ -201,8 +202,8 @@ manage_installations() {
     ui_screen 'Manage Installations' ''
     entries=()
     for mode in Development Production; do
-      name="$(instance_slot_name "$mode")" || return 0
       directory="$(instance_slot_path "$mode")" || { echo_error 'Runtime slot registry is invalid.'; pause; return 0; }
+      name="${directory##*/}"
       if [[ ! -e "$directory" && ! -L "$directory" ]]; then
         status='Runtime directory absent'
         if [[ "$mode" == Development ]]; then entries+=('recover-dev|Inspect / recover orphan Development'); fi
@@ -225,8 +226,8 @@ manage_installations() {
     [[ "$choice" != back ]] || return 0
     if [[ "$choice" == recover-dev ]]; then orphan_recovery_action; continue; fi
     mode="$choice"
-    name="$(instance_slot_name "$mode")" || return 0
     directory="$(instance_slot_path "$mode")" || { echo_error 'Runtime slot registry is invalid.'; pause; return 0; }
+    name="${directory##*/}"
     if [[ ! -d "$directory" || -L "$directory" || ! -O "$directory" ||
           "$(realpath -e -- "$directory" 2>/dev/null)" != "$directory" ||
           "$(instance_conf_value "$directory/instance.conf" INSTANCE_NAME 2>/dev/null)" != "$name" ||
