@@ -1,8 +1,6 @@
 name: Installer Java foundation
 on:
-  push:
-    branches: [dev]
-    paths: ['install.sh', 'installer/**', 'backend/**', 'docker/backend/**', 'compose.yaml', '.github/workflows/installer-java.yml']
+  # Temporarily manual only while the installer is under active development.
   workflow_dispatch:
 permissions:
   contents: read
