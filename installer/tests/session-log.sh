@@ -73,6 +73,38 @@ out="$(
   ui_progress_end
 )
 [[ "$(cat "$UI_SESSION_LOG")" == *$'\tOK\tDatabase'* ]]
+# Word wrap: do not cut ordinary words; preserve long unbroken paths,
+# continuation indentation, and event-level colors across page boundaries.
+declare -a wrapped=() layout=() layout_levels=()
+ui_session_wrap wrapped $'05:03:37\tINFO\tThe current user cannot access the local Docker daemon.' 2 41
+[[ "${wrapped[0]}" == '002 05:03:37 [INFO] The current user' ]]
+[[ "${wrapped[1]}" == '                    cannot access the' ]]
+[[ "${wrapped[2]}" == '                    local Docker daemon.' ]]
+for line in "${wrapped[@]}"; do (( ${#line} <= 41 )); done
+ui_session_wrap wrapped $'05:03:37\tFAILED\tabcdefghijklmnopqrstuvwxyz0123456789' 3 35
+joined=''
+for line in "${wrapped[@]}"; do
+  (( ${#line} <= 35 ))
+  joined+="${line:19}"
+done
+[[ "$joined" == 'abcdefghijklmnopqrstuvwxyz0123456789' ]]
+ui_session_layout layout layout_levels 41 3 \
+  $'05:03:37\tOK\tShort' \
+  $'05:03:37\tINFO\tThe current user cannot access the local Docker daemon.'
+[[ "${#layout[@]}" == 6 ]]
+[[ -z "${layout[1]}" && -z "${layout[2]}" ]]
+[[ "${layout[3]}" == '002 05:03:37 [INFO] The current user' ]]
+[[ "${layout_levels[5]}" == INFO ]]
+# End-to-end pane uses wrapped rows, even at minimum supported width.
+(
+  UI_SESSION_LOG="$fixture/wrap-events"
+  : > "$UI_SESSION_LOG"
+  ui_session_event INFO 'The current user cannot access the local Docker daemon.'
+  ui_session_dimensions() { UI_SESSION_ROWS=24; UI_SESSION_COLS=142; }
+  ui_session_screen 'Installation & Administration'
+  out="$(ui_session_panel_draw)"
+  [[ "$out" == *'The current user'*'cannot access the'*'local Docker daemon.'* ]]
+)
 UI_ALTERNATE=0
 [[ -z "$(ui_session_panel_draw)" ]]
 ui_session_end
