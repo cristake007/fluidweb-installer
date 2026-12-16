@@ -149,9 +149,12 @@ instance_action() {
     instance_logs_action "$instance" "$directory" "$environment"
     return 0
   fi
+  if [[ "$action" == 'Health check' ]]; then
+    instance_health_action "$instance" "$directory" "$environment"
+    return 0
+  fi
   ui_screen "Manage / $instance / $action"
   case "$action" in
-    'Health check') echo_note 'Instance health check is not implemented yet.'; pause; return 0 ;;
     'Backup & restore')
       menu_select choice back \
         'backup|Create backup (preview)' 'restore|Restore backup (preview)' 'back|Back' || return 0

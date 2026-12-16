@@ -82,7 +82,9 @@ configuration test failed"
 # Host-network checks use Node's HTTP client with an explicit virtual-host header.
 nginx_http_check() {
   local domain="$1" path="$2" kind="$3"
-  docker_install_command "$DOCKER_ACCESS" run --rm --network host --user 1000:1000 node:26.15.0-bookworm-slim node -e '
+  local -a pull_options=()
+  if [[ "${4:-}" == local-only ]]; then pull_options=(--pull never); fi
+  docker_install_command "$DOCKER_ACCESS" run --rm "${pull_options[@]}" --network host --user 1000:1000 node:26.15.0-bookworm-slim node -e '
     const http = require("node:http");
     const [host, path, kind] = process.argv.slice(1);
     const req = http.get({hostname:"127.0.0.1",port:80,path,headers:{Host:host},timeout:10000}, res => {
