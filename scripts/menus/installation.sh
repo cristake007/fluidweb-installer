@@ -4,29 +4,32 @@
 
 # Ask only after a real permission failure. Password entry belongs to sudo itself.
 select_docker_access() {
-  local choice rc=0
+  local choice rc=0 purpose="${1:-}" message
   DOCKER_ACCESS=direct
   docker_access_probe direct || rc=$?
   case "$rc" in
-    0) return 0 ;;
-    2)
-      if [[ ! -t 0 || ! -t 1 ]] || ! type -P sudo >/dev/null 2>&1; then
-        echo_error 'Docker access denied; interactive sudo is unavailable.'
-        return 1
-      fi
-      echo_info 'The current user cannot access the local Docker daemon.'
-      printf '%s\n\n' 'Use sudo for Docker commands in this installation session?'
-      menu_select choice back 'sudo|Use sudo for Docker' 'back|Cancel' || return 1
-      [[ "$choice" == sudo ]] || return 1
-      if sudo -v && docker_access_probe sudo; then
-        DOCKER_ACCESS=sudo
-        return 0
-      fi
-      echo_error 'Docker is not accessible through sudo.'
-      return 1 ;;
+    0|2) ;;
     3) echo_error 'Docker CLI is missing.'; return 1 ;;
     *) echo_error 'Local Docker daemon is unavailable; an existing daemon will not be restarted automatically.'; return 1 ;;
   esac
+  if (( rc == 0 )) && { [[ -z "$purpose" ]] || (( EUID == 0 )); }; then return 0; fi
+  if [[ ! -t 0 || ! -t 1 ]] || ! type -P sudo >/dev/null 2>&1; then
+    echo_error 'This operation requires interactive sudo approval.'
+    return 1
+  fi
+  if (( rc == 2 )); then
+    message='Approve sudo for Docker'
+    [[ -z "$purpose" ]] || message="$message and $purpose"
+  else
+    message="Approve sudo for $purpose"
+  fi
+  printf '%s\n\n' "$message."
+  menu_select choice back 'sudo|Use sudo' 'back|Cancel' || return 1
+  [[ "$choice" == sudo ]] && sudo -v || return 1
+  if (( rc == 2 )); then
+    docker_access_probe sudo || { echo_error 'Docker is not accessible through sudo.'; return 1; }
+    DOCKER_ACCESS=sudo
+  fi
 }
 
 # UI only: show the package plan, obtain approval, then delegate to the library.
@@ -64,12 +67,12 @@ prepare_host_dependencies() {
 }
 
 installation_prepare() {
-  local mode="$1" name="$2" directory="$3" domain="$4" port="$5" error plan choice approval=none
+  local mode="$1" name="$2" directory="$3" domain="$4" port="$5" error plan choice approval=none registered purpose=''
   local -a stages=('Linux / upstream validation' 'Host Dependencies' 'Docker daemon access' \
     'Instance configuration' 'Application source' 'Database' 'Backend' 'Frontend' \
     'Nginx virtual host' 'Platform health check')
   ui_screen "Installation / $mode" ''
-  if ! error="$(instance_slot_validate "$mode" "$name" "$directory" 2>&1)"; then
+  if ! error="$(instance_slot_candidate "$mode" "$name" "$directory" 2>&1)"; then
     echo_error "$error"; pause; return 0
   fi
   printf '%-22s %s\n' 'Instance:' "$name" 'Domain:' "$domain" \
@@ -85,32 +88,34 @@ installation_prepare() {
   prepare_host_dependencies "$mode" || dependency_rc=$?
   if (( dependency_rc == 130 )); then return 130; fi
   if (( dependency_rc != 0 )); then pause; return 0; fi
-  if ! select_docker_access; then pause; return 0; fi
+  if ! plan="$(instance_runtime_plan "$directory" "$name" 2>&1)"; then
+    echo_error "$plan"; pause; return 0
+  fi
+  registered="$(instance_slot_path "$mode")" || { echo_error 'Runtime slot registry is unavailable.'; pause; return 0; }
+  if [[ "$directory" != "$registered" ]] &&
+     [[ -e "$registered" || -L "$registered" || -e "/opt/fluidweb/.$name.path" || -L "/opt/fluidweb/.$name.path" ]]; then
+    echo_error 'This environment already has a registered runtime. Use Manage installations.'
+    pause; return 0
+  fi
+  if [[ "$plan" == sudo || "$directory" != "$registered" ]]; then purpose='runtime preparation and registration'; fi
+  if [[ "$mode" == Development ]]; then
+    if [[ -n "$purpose" ]]; then purpose+=' and Nginx'; else purpose='Nginx'; fi
+  fi
+  if ! select_docker_access "$purpose"; then pause; return 0; fi
   if ! error="$(host_dependencies_validate "$mode" "$DOCKER_ACCESS" 2>&1)"; then
     echo_error "$error"; pause; return 0
   fi
   if ! error="$(database_check_project "$name" 2>&1)"; then
     echo_error "Cannot use Docker project $name. $error"; pause; return 0
   fi
-  if ! plan="$(instance_runtime_plan "$directory" "$name" 2>&1)"; then
-    echo_error "$plan"; pause; return 0
-  fi
-  if [[ "$plan" == sudo ]]; then
-    if [[ ! -t 0 || ! -t 1 ]] || ! type -P sudo >/dev/null 2>&1; then
-      echo_error 'Runtime preparation requires interactive sudo. Choose a writable runtime parent.'
-      pause; return 0
-    fi
-    echo_info 'The runtime parent is missing or not writable by the current user.'
-    printf '%s\n\n' "Prepare $directory using sudo?" 
-    menu_select choice back 'sudo|Prepare runtime directory with sudo' 'back|Cancel' || return 0
-    [[ "$choice" == sudo ]] || return 130
-    approval=sudo
-  fi
-  # sudo owns password entry; do not capture its interactive output or password.
+  if [[ "$plan" == sudo ]]; then approval=sudo; fi
   if ! instance_prepare_runtime_path "$mode" "$name" "$directory" "$domain" "$port" "$SCRIPT_DIR/.." "$approval"; then
     echo_error 'Runtime directory preparation failed.'; pause; return 0
   fi
-  if [[ "$mode" == Development ]] && ! approve_nginx_access; then pause; return 0; fi
+  if ! instance_slot_register "$mode" "$name" "$directory"; then
+    echo_error 'Could not register the runtime directory. No database was created.'
+    pause; return 0
+  fi
   if [[ "$mode" == Production ]]; then
     stages=('Linux / upstream validation' 'Host Dependencies' 'Docker daemon access' 'Instance configuration' 'Database')
   fi

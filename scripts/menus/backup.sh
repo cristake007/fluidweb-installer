@@ -2,9 +2,9 @@
 # Explicit backup actions, using the existing foreground-operation boundary.
 
 backup_menu_storage() {
-  local name="$1" choice
+  local name="$1" choice approval="${2:-}"
   if backup_storage "$name" >/dev/null 2>&1; then return 0; fi
-  if (( EUID != 0 )); then
+  if (( EUID != 0 )) && [[ "$approval" != approved ]]; then
     echo_info "Prepare private backup storage under $BACKUP_ROOT?"
     menu_select choice back 'sudo|Prepare backup storage with sudo' 'back|Cancel' || return 1
     [[ "$choice" == sudo ]] && sudo -v || return 1

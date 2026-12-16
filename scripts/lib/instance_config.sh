@@ -10,18 +10,66 @@ instance_slot_name() {
   esac
 }
 
+# One slot per environment; path is persisted independently of runtime files.
+instance_slot_candidate() {
+  local mode="$1" name="$2" directory="$3" expected
+  expected="$(instance_slot_name "$mode")" || return 1
+  [[ "$name" == "$expected" && "${directory##*/}" == "$name" &&
+     "$directory" =~ ^/[a-zA-Z0-9._/-]+$ && "$directory" != *//* &&
+     "$directory" != */./* && "$directory" != */../* &&
+     "$directory" != "/opt/fluidweb/backups/"* ]] || {
+    printf 'Choose an absolute runtime path ending in %s.\n' "$expected" >&2; return 1;
+  }
+}
+
 instance_slot_path() {
-  local name
+  local name file directory
   name="$(instance_slot_name "$1")" || return 1
-  printf '/opt/fluidweb/%s\n' "$name"
+  file="/opt/fluidweb/.$name.path"
+  instance_trusted_runtime_parent || return 1
+  if [[ -e "$file" || -L "$file" ]]; then
+    [[ -f "$file" && ! -L "$file" && "$(stat -c '%u:%a:%h' "$file")" == 0:644:1 ]] || return 1
+    directory="$(cat -- "$file")" || return 1
+    instance_slot_candidate "$1" "$name" "$directory" || return 1
+    printf '%s\n' "$directory"
+  else
+    printf '/opt/fluidweb/%s\n' "$name"
+  fi
 }
 
 instance_slot_validate() {
   local mode="$1" name="$2" directory="$3" expected
-  expected="$(instance_slot_name "$mode")" || return 1
-  if [[ "$name" != "$expected" || "$directory" != "/opt/fluidweb/$expected" ]]; then
-    printf 'Only the fixed %s installation slot is supported.\n' "$mode" >&2
-    return 1
+  instance_slot_candidate "$mode" "$name" "$directory" || return 1
+  expected="$(instance_slot_path "$mode")" || return 1
+  [[ "$directory" == "$expected" ]] || return 1
+}
+
+instance_slot_register() {
+  local mode="$1" name="$2" directory="$3" current file
+  instance_slot_candidate "$mode" "$name" "$directory" || return 1
+  current="$(instance_slot_path "$mode")" || return 1
+  [[ "$directory" != "$current" ]] || return 0
+  file="/opt/fluidweb/.$name.path"
+  # Never replace a registered path or bypass a residual default slot.
+  [[ "$current" == "/opt/fluidweb/$name" &&
+     ! -e "$current" && ! -L "$current" &&
+     ! -e "$file" && ! -L "$file" ]] || return 1
+  if [[ ! -d /opt/fluidweb ]]; then
+    host_dependencies_root mkdir -m 755 -- /opt/fluidweb || return 1
+  fi
+  instance_trusted_runtime_parent || return 1
+  # The privileged command writes only a fixed registry filename, exclusively.
+  printf '%s\n' "$directory" | host_dependencies_root bash -c 'umask 022; set -C; cat > "$1"' bash "$file" || return 1
+  instance_slot_validate "$mode" "$name" "$directory"
+}
+
+instance_slot_unregister() {
+  local mode="$1" name="$2" directory="$3" file
+  instance_slot_validate "$mode" "$name" "$directory" || return 1
+  [[ ! -e "$directory" && ! -L "$directory" ]] || return 1
+  file="/opt/fluidweb/.$name.path"
+  if [[ -e "$file" || -L "$file" ]]; then
+    host_dependencies_root rm -- "$file" || return 1
   fi
 }
 
@@ -136,6 +184,9 @@ instance_runtime_plan() {
        [[ "$canonical" != "$parent" || ! -d "$parent" || ! -r "$parent" || ! -x "$parent" ]]; then
       printf '%s\n' 'Runtime parent must be an accessible directory without symlink traversal.' >&2
       return 1
+    fi
+    if [[ "$directory" != "/opt/fluidweb/$name" && ! -w "$parent" ]]; then
+      printf '%s\n' 'Custom runtime parent must be writable by the current operator.' >&2; return 1
     fi
     if [[ -d "$directory" || -w "$parent" ]]; then
       printf '%s\n' direct

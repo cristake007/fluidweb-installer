@@ -65,6 +65,9 @@ uninstall_check_instance() {
   local name="$1" directory="$2" root="$3" environment="$4" ids
   instance_slot_validate "$environment" "$name" "$directory" || return 1
   instance_trusted_runtime_parent || return 1
+  if [[ "$directory" != "/opt/fluidweb/$name" ]]; then
+    [[ -w "${directory%/*}" && -x "${directory%/*}" ]] || { echo 'Custom runtime parent must be writable by the operator.' >&2; return 1; }
+  fi
   # The runtime must not contain the source checkout or be inside it.
   [[ "$directory" != "$root" && "$directory" != "$root/"* && "$root" != "$directory/"* ]] || return 1
   [[ "$(stat -c %a -- "$directory")" == 700 ]] || return 1
@@ -111,8 +114,13 @@ uninstall_instance() (
   # only for this verified fixed slot, never for a caller-supplied custom path.
   instance_slot_validate "$environment" "$name" "$directory" || return 1
   instance_trusted_runtime_parent || return 1
-  host_dependencies_root rm -rf --one-file-system -- "$directory" || return 1
+  if [[ "$directory" == "/opt/fluidweb/$name" ]]; then
+    host_dependencies_root rm -rf --one-file-system -- "$directory" || return 1
+  else
+    rm -rf --one-file-system -- "$directory" || return 1
+  fi
   [[ ! -e "$directory" && ! -L "$directory" ]] || return 1
+  instance_slot_unregister "$environment" "$name" "$directory" || return 1
   operation_progress "$callback" 4 4
 )
 

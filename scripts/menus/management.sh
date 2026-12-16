@@ -2,25 +2,13 @@
 # Instance selection, management actions and clean reinstall confirmation.
 # Sourced by admin_menu.sh; do not execute directly.
 
-approve_runtime_cleanup_access() {
-  local choice
-  (( EUID != 0 )) || return 0
-  if [[ ! -t 0 || ! -t 1 ]] || ! type -P sudo >/dev/null 2>&1; then
-    echo_error 'Runtime cleanup requires interactive sudo approval.'
-    return 1
-  fi
-  echo_info 'Approve sudo for the verified runtime directory and managed Nginx configuration.'
-  menu_select choice back 'sudo|Use sudo for runtime cleanup' 'back|Cancel' || return 1
-  [[ "$choice" == sudo ]] && sudo -v
-}
-
 orphan_recovery_action() {
   local name=fluidweb-dev directory root ids confirmation='' choice output
   directory="$(instance_slot_path Development)" || return 0
   root="$(realpath -e -- "$SCRIPT_DIR/..")" || return 0
   ui_screen 'Manage / fluidweb-dev / Orphan recovery' ''
   echo_info 'This operation is only for a Development slot whose instance metadata is missing.'
-  if ! select_docker_access || ! approve_runtime_cleanup_access; then pause; return 0; fi
+  if ! select_docker_access 'runtime cleanup, Nginx and backup storage'; then pause; return 0; fi
   if ! ids="$(orphan_preflight "$name" "$directory" "$root" 2>&1)"; then
     echo_error "$ids"; pause; return 0
   fi
@@ -32,7 +20,7 @@ orphan_recovery_action() {
   [[ "$choice" == recover ]] || return 0
   ui_field confirmation "Type $name to confirm removal of the old Development database" '' || return 0
   [[ "$confirmation" == "$name" ]] || { echo_info 'Recovery canceled.'; pause; return 0; }
-  if ! backup_menu_storage "$name"; then pause; return 0; fi
+  if ! backup_menu_storage "$name" approved; then pause; return 0; fi
   ui_screen 'Manage / fluidweb-dev / Orphan recovery' ''
   if orphan_reset "$name" "$directory" "$root" "$ids" "$confirmation"; then
     echo_success 'Development slot released. Return to New installation.'
@@ -50,7 +38,7 @@ clean_reinstall_action() {
     echo_error 'Only verified Development instances can be reinstalled.'
     pause; return 0
   fi
-  if ! select_docker_access; then pause; return 0; fi
+  if ! select_docker_access Nginx; then pause; return 0; fi
   if ! state="$(reinstall_check_resources "$name" "$directory" 2>&1)"; then
     echo_error 'Docker resource ownership could not be verified. No changes were made.'
     pause; return 0
@@ -62,7 +50,6 @@ clean_reinstall_action() {
   if [[ "$confirmation" != "$name" ]]; then
     echo_info 'Clean reinstall canceled.'; pause; return 0
   fi
-  if ! approve_nginx_access; then pause; return 0; fi
   # Resolve the independent checkout before deleting any database data.
   if ! application_prepare "$directory"; then
     echo_error 'Application checkout unavailable. Database was not reset.'
@@ -105,8 +92,7 @@ uninstall_action() {
   local name="$1" directory="$2" environment="$3" root ids choice confirmation='' source_confirmation='' error
   root="$(realpath -e -- "$SCRIPT_DIR/..")" || return 0
   ui_screen "Manage / $name / Uninstall" ''
-  if ! select_docker_access; then pause; return 0; fi
-  if ! approve_runtime_cleanup_access; then pause; return 0; fi
+  if ! select_docker_access 'runtime cleanup, Nginx and slot registration'; then pause; return 0; fi
   ui_screen "Manage / $name / Uninstall" ''
   if ! ids="$(uninstall_check_instance "$name" "$directory" "$root" "$environment" 2>&1)"; then
     echo_error "${ids:-Instance could not be verified. No changes were made.}"
@@ -216,7 +202,7 @@ manage_installations() {
     entries=()
     for mode in Development Production; do
       name="$(instance_slot_name "$mode")" || return 0
-      directory="$(instance_slot_path "$mode")" || return 0
+      directory="$(instance_slot_path "$mode")" || { echo_error 'Runtime slot registry is invalid.'; pause; return 0; }
       if [[ ! -e "$directory" && ! -L "$directory" ]]; then
         status='Runtime directory absent'
         if [[ "$mode" == Development ]]; then entries+=('recover-dev|Inspect / recover orphan Development'); fi
@@ -240,7 +226,7 @@ manage_installations() {
     if [[ "$choice" == recover-dev ]]; then orphan_recovery_action; continue; fi
     mode="$choice"
     name="$(instance_slot_name "$mode")" || return 0
-    directory="$(instance_slot_path "$mode")" || return 0
+    directory="$(instance_slot_path "$mode")" || { echo_error 'Runtime slot registry is invalid.'; pause; return 0; }
     if [[ ! -d "$directory" || -L "$directory" || ! -O "$directory" ||
           "$(realpath -e -- "$directory" 2>/dev/null)" != "$directory" ||
           "$(instance_conf_value "$directory/instance.conf" INSTANCE_NAME 2>/dev/null)" != "$name" ||

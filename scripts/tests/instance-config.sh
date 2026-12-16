@@ -88,3 +88,11 @@ instance_prepare_runtime_path Development fluidweb-test "$fixture/planned" fluid
   if grep -q chown "$fixture/sudo.calls"; then exit 1; fi
 )
 printf '%s\n' 'Instance configuration tests passed.' 
+
+# Fixed identity, editable location: pure validation with no host changes.
+instance_slot_candidate Development fluidweb-dev /srv/fluidweb-dev
+instance_slot_candidate Production fluidweb-prod /srv/apps/fluidweb-prod
+for path in /srv/wrong /srv/../fluidweb-dev /srv//fluidweb-dev /opt/fluidweb/backups/fluidweb-dev; do
+  if instance_slot_candidate Development fluidweb-dev "$path" >/dev/null 2>&1; then exit 1; fi
+done
+if instance_slot_candidate Production fluidweb-dev /srv/fluidweb-dev >/dev/null 2>&1; then exit 1; fi

@@ -12,6 +12,11 @@ orphan_preflight() {
     [[ ! -e "$directory/instance.conf" && ! -L "$directory/instance.conf" ]] || return 1
     # Missing metadata in a non-readable directory cannot be established.
     [[ -r "$directory" && -x "$directory" ]] || return 1
+    if [[ "$directory" != "/opt/fluidweb/$name" ]]; then
+      [[ -O "$directory" && -w "${directory%/*}" && -x "${directory%/*}" ]] || {
+        echo 'Custom orphan runtime requires an operator-owned directory and writable parent.' >&2; return 1;
+      }
+    fi
   fi
   [[ "$directory" != "$root" && "$root" != "$directory/"* && "$directory" != "$root/"* ]] || return 1
   ids="$(reinstall_check_resources "$name" "$directory" orphan)" || {
@@ -98,10 +103,17 @@ orphan_reset() (
     [[ -d "$directory" && ! -L "$directory" && "$(realpath -e -- "$directory")" == "$directory" &&
        ! -e "$directory/instance.conf" && ! -L "$directory/instance.conf" ]] || return 1
     # Keep residual data as-is; do not recursively chmod/chown/delete it.
-    quarantine="$(host_dependencies_root mktemp -d "/opt/fluidweb/.fluidweb-dev-recovery.XXXXXXXX")" || return 1
-    host_dependencies_root mv -T -- "$directory" "$quarantine/runtime" || return 1
+    if [[ "$directory" == "/opt/fluidweb/$name" ]]; then
+      quarantine="$(host_dependencies_root mktemp -d "/opt/fluidweb/.fluidweb-dev-recovery.XXXXXXXX")" || return 1
+      host_dependencies_root mv -T -- "$directory" "$quarantine/runtime" || return 1
+    else
+      [[ -O "$directory" && -w "${directory%/*}" ]] || return 1
+      quarantine="$(mktemp -d "${directory%/*}/.fluidweb-dev-recovery.XXXXXXXX")" || return 1
+      mv -T -- "$directory" "$quarantine/runtime" || return 1
+    fi
     printf 'Residual runtime preserved: %s/runtime\n' "$quarantine"
   fi
   [[ ! -e "$directory" && ! -L "$directory" ]] || return 1
+  instance_slot_unregister Development "$name" "$directory" || return 1
   echo 'Orphan Development slot released. Database archive retained.'
 )

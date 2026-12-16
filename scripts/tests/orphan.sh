@@ -31,6 +31,7 @@ database_check_project() { return 0; }
 uninstall_no_host_mounts() { return 0; }
 uninstall_no_other_container_mounts() { return 0; }
 instance_trusted_runtime_parent() { return 0; }
+instance_slot_unregister() { return 0; }
 DOCKER_ACCESS=direct
 if orphan_reset fluidweb-dev "$directory" "$ROOT" "$ids" wrong >/dev/null 2>&1; then exit 1; fi
 [[ ! -s "$commands" ]]
