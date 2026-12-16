@@ -65,9 +65,7 @@ backup_list_report() {
 
 backup_run_operation() {
   local action="$1" name="$2" directory="$3" environment="$4" root="$5" id="$6" confirmation="$7" rc=0
-  printf '\n%b%s%b\n' "$CYAN" '============================================================' "$NC"
-  ui_header_line "Manage / $name / $action" "$GREEN"
-  printf '%b%s%b\n\n' "$CYAN" '============================================================' "$NC"
+  ui_screen "Manage / $name / $action" ''
   case "$action" in
     'Create backup') backup_create "$name" "$directory" "$environment" "$root" || rc=$? ;;
     'Verify backup') backup_verify "$name" "$directory" "$environment" "$id" || rc=$? ;;
@@ -124,12 +122,11 @@ instance_backup_action() {
         fi ;;
     esac
     if [[ "$choice" != delete ]] && ! select_docker_access; then pause; continue; fi
-    if (( UI_ALTERNATE )); then printf '\033[0m\033[?25h\033[?1049l'; fi
+    # Keep the operation and its result inside the installer screen.
     set +e
     run_installation_flow backup_run_operation "$action" "$name" "$directory" "$environment" "$root" "$id" "$confirmation"
     rc=$?
     set -e
-    if (( UI_ALTERNATE )); then printf '\033[?1049h\033[0m\033[?25h'; fi
     if (( rc == 130 )); then
       echo_info 'Operation interrupted. Check instance status and any safety backup before continuing.'
       pause
