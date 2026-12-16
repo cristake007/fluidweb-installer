@@ -157,6 +157,10 @@ instance_action() {
     instance_backup_action "$instance" "$directory" "$environment"
     return 0
   fi
+  if [[ "$action" == Update ]]; then
+    instance_update_action "$instance" "$directory" "$environment"
+    return 0
+  fi
   ui_screen "Manage / $instance / $action"
   printf 'Selected operation: %s\nInstance: %s\n\n' "$action" "$instance"
   menu_select choice back 'confirm|Confirm (preview only)' 'back|Cancel' || return 0
