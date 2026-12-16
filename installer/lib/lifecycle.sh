@@ -34,7 +34,7 @@ lifecycle_service_status() {
 }
 
 lifecycle_status() (
-  local name="$1" directory="$2" environment="$3" ids db backend rc=0
+  local name="$1" directory="$2" environment="$3" ids db backend frontend rc=0
   DOCKER_ACCESS=direct
   docker_access_probe direct || rc=$?
   if (( rc != 0 )); then
@@ -50,8 +50,8 @@ lifecycle_status() (
     return 0
   fi
   if [[ "$ids" == absent ]]; then printf '%s\n' 'Not provisioned'; return 0; fi
-  IFS='|' read -r db backend <<< "$ids"
-  printf 'Database: %s | Backend: %s\n' "$(lifecycle_service_status "$db")" "$(lifecycle_service_status "$backend")"
+  IFS='|' read -r db backend frontend <<< "$ids"
+  printf 'Database: %s | Backend: %s | Frontend: %s\n' "$(lifecycle_service_status "$db")" "$(lifecycle_service_status "$backend")" "$(lifecycle_service_status "$frontend")"
 )
 
 lifecycle_start_service() {
@@ -93,16 +93,21 @@ lifecycle_stop_service() {
 
 lifecycle_change() {
   local action="$1" name="$2" directory="$3" environment="$4" callback="${5:-}"
-  local ids db backend completed=0 total=1
+  local ids db backend frontend completed=0 total=1
   case "$action" in Start|Stop|Restart) ;; *) return 2 ;; esac
   ids="$(lifecycle_verified_ids "$name" "$directory" "$environment")" || {
     printf '%s\n' 'Instance resource ownership could not be verified. No changes were made.' >&2; return 1
   }
   [[ "$ids" != absent ]] || { printf '%s\n' 'No existing containers. Install the infrastructure first.' >&2; return 1; }
-  IFS='|' read -r db backend <<< "$ids"
-  [[ -z "$backend" ]] || total=2
+  IFS='|' read -r db backend frontend <<< "$ids"
+  [[ -z "$backend" ]] || total=$((total + 1))
+  [[ -z "$frontend" ]] || total=$((total + 1))
   [[ "$action" != Restart ]] || total=$((total * 2))
   if [[ "$action" == Stop || "$action" == Restart ]]; then
+    if [[ -n "$frontend" ]]; then
+      lifecycle_stop_service "$frontend" Frontend || return 1
+      completed=$((completed + 1)); operation_progress "$callback" "$completed" "$total"
+    fi
     if [[ -n "$backend" ]]; then
       lifecycle_stop_service "$backend" Backend || return 1
       completed=$((completed + 1)); operation_progress "$callback" "$completed" "$total"
@@ -117,6 +122,11 @@ lifecycle_change() {
       lifecycle_start_service "$backend" Backend 600 || return 1
       completed=$((completed + 1)); operation_progress "$callback" "$completed" "$total"
     fi
+    if [[ -n "$frontend" ]]; then
+      lifecycle_start_service "$frontend" Frontend 300 || return 1
+      completed=$((completed + 1)); operation_progress "$callback" "$completed" "$total"
+    fi
   fi
-  if [[ -z "$backend" ]]; then printf '%s\n' 'Database only: backend is not provisioned.'; fi
+  if [[ -z "$backend" ]]; then printf '%s\n' 'Backend is not provisioned.'; fi
+  if [[ -z "$frontend" ]]; then printf '%s\n' 'Frontend is not provisioned.'; fi
 }

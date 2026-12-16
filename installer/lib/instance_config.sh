@@ -13,6 +13,18 @@ valid_domain() {
   [[ ! "${labels[-1]}" =~ ^[0-9]+$ ]]
 }
 
+# Development also accepts a literal IPv4 address as the Nginx server name.
+valid_instance_host() {
+  local mode="$1" host="$2" octet
+  local -a octets
+  if valid_domain "$host"; then return 0; fi
+  [[ "$mode" == Development && "$host" =~ ^(0|[1-9][0-9]{0,2})(\.(0|[1-9][0-9]{0,2})){3}$ ]] || return 1
+  IFS=. read -r -a octets <<< "$host"
+  for octet in "${octets[@]}"; do
+    (( 10#$octet <= 255 )) || return 1
+  done
+}
+
 # Inspect only the selected instance directory, including hidden files.
 instance_check_runtime_target() (
   local directory="$1"
@@ -86,7 +98,7 @@ instance_validate() {
   case "$mode" in Development|Production) ;; *) printf '%s\n' 'Invalid environment.' >&2; return 1 ;; esac
   [[ "$name" =~ ^[a-z][a-z0-9_-]{1,62}$ ]] || { printf '%s\n' 'Invalid instance name.' >&2; return 1; }
   domain="${domain,,}"
-  valid_domain "$domain" || { printf '%s\n' 'Invalid domain.' >&2; return 1; }
+  valid_instance_host "$mode" "$domain" || { printf '%s\n' 'Invalid domain.' >&2; return 1; }
   if [[ ! "$port" =~ ^[1-9][0-9]{0,4}$ ]] || (( 10#$port < 1024 || 10#$port > 65535 )); then
     printf '%s\n' 'Choose an upstream port from 1024 to 65535.' >&2; return 1
   fi

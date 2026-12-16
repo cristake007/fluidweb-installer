@@ -1,24 +1,25 @@
-# Host Nginx HTTP vhost template for FluidWeb.
-# Render only after validating domain and upstream port. Never overwrite an
-# existing unrelated vhost. Production must add TLS before public exposure.
-# Install the shared websocket-map.conf once in the nginx http context.
-
+# Managed FluidWeb Development instance: __FLUIDWEB_INSTANCE__
+map $http_upgrade $fluidweb_connection___FRONTEND_PORT__ {
+    default upgrade;
+    '' close;
+}
 server {
     listen 80;
     server_name __FLUIDWEB_DOMAIN__;
-
-    location / {
-        proxy_pass http://127.0.0.1:__FLUIDWEB_UPSTREAM_PORT__;
+    location /api/ {
+        proxy_pass http://127.0.0.1:__BACKEND_PORT__;
         proxy_http_version 1.1;
-
         proxy_set_header Host $host;
-        proxy_set_header X-Forwarded-Host $host;
         proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_set_header X-Forwarded-Port $server_port;
         proxy_set_header X-Forwarded-For $remote_addr;
-        proxy_set_header X-Real-IP $remote_addr;
-
+    }
+    location / {
+        proxy_pass http://127.0.0.1:__FRONTEND_PORT__;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection $fluidweb_connection_upgrade;
+        proxy_set_header Connection $fluidweb_connection___FRONTEND_PORT__;
     }
 }

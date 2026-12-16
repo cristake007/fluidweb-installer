@@ -32,9 +32,9 @@ new_installation_flow() {
       default_directory="/opt/fluidweb/$name"
     fi
     ui_field directory 'Runtime directory' "$default_directory" || return 0
-    ui_field domain 'Domain (Nginx server name)' "$domain" || return 0
-    if ! valid_domain "$domain"; then
-      echo_error 'Enter a domain such as fluidweb.localhost or fluidweb.example.com, without scheme, path or port.'
+    ui_field domain 'Domain or VPS IPv4 (Development)' "$domain" || return 0
+    if ! valid_instance_host "$mode" "$domain"; then
+      echo_error 'Enter a domain or (Development only) an IPv4 address, without scheme, path or port.'
       domain=''
       pause
       continue
@@ -70,7 +70,7 @@ new_installation_flow() {
       'Runtime directory:' "$directory" 'Domain:' "$domain" \
       'Frontend upstream:' "127.0.0.1:$port" 'Application URL:' "$url" \
       'Reverse proxy:' 'Nginx (host)' 'Database:' 'PostgreSQL 18.7 (internal)' \
-      'Backend:' 'Java / Open Liberty' 'Frontend:' 'Angular / NG-ZORRO'
+      'Backend:' 'Java / Open Liberty' 'Frontend:' 'Angular CLI (default welcome page)'
     printf '\n%s\n\n' 'Install prepares host dependencies and the currently implemented infrastructure; the application schema is not initialized yet.'
     menu_select choice install \
       'install|Install' 'edit|Edit configuration' 'back|Back' || return 0

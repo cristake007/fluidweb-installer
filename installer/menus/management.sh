@@ -22,20 +22,12 @@ clean_reinstall_action() {
   if [[ "$confirmation" != "$name" ]]; then
     echo_info 'Clean reinstall canceled.'; pause; return 0
   fi
-  ui_progress_init 'Clean reinstall / PostgreSQL' 'Backend'
+  if ! approve_nginx_access; then pause; return 0; fi
+  ui_progress_init 'Clean reinstall / PostgreSQL' 'Backend' 'Frontend' 'Nginx virtual host' 'Platform health check'
   ui_progress_update 0 RUNNING
   if ui_progress_capture error 0 database_reinstall "$name" "$directory" "$root" "$confirmation"; then
     ui_progress_update 0 OK
-    ui_progress_update 1 RUNNING
-    if ui_progress_capture error 1 backend_install "$name" "$directory" "$root"; then
-      ui_progress_update 1 OK
-      ui_progress_end
-      echo_success 'Development PostgreSQL and backend are ready.'
-    else
-      ui_progress_update 1 FAILED
-      ui_progress_end
-      echo_error "$error"
-    fi
+    install_development_application "$name" "$directory" "$root" 1
   else
     ui_progress_update 0 FAILED
     ui_progress_end

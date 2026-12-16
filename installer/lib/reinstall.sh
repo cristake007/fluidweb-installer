@@ -55,7 +55,7 @@ reinstall_check_runtime() (
       [[ -f "$file" && ! -L "$file" && -O "$file" ]] || return 1
     fi
   done
-  for file in compose.backend.yaml backend.env backend.log backend.ready; do
+  for file in compose.backend.yaml backend.env backend.log backend.ready compose.frontend.yaml frontend.env frontend.log frontend.ready nginx.conf nginx.log; do
     file="$directory/$file"
     if [[ -e "$file" || -L "$file" ]]; then
       [[ -f "$file" && ! -L "$file" && -O "$file" ]] || return 1
@@ -65,6 +65,11 @@ reinstall_check_runtime() (
     cmp -s "$root/installer/templates/compose/backend.yaml" "$directory/compose.backend.yaml" ||
       cmp -s "$root/installer/templates/compose/legacy/php-backend.yaml" "$directory/compose.backend.yaml" || return 1
   elif [[ -e "$directory/backend.log" || -e "$directory/backend.ready" ]]; then
+    return 1
+  fi
+  if [[ -f "$directory/compose.frontend.yaml" ]]; then
+    cmp -s "$root/installer/templates/compose/frontend.yaml" "$directory/compose.frontend.yaml" || return 1
+  elif [[ -e "$directory/frontend.log" || -e "$directory/frontend.ready" ]]; then
     return 1
   fi
   for file in backend-vendor backend-var run backend-work; do
@@ -106,7 +111,7 @@ reinstall_check_runtime() (
 # Require the exact database container, its Compose working directory, its named
 # volume and default network. An orphaned volume alone cannot prove ownership.
 reinstall_check_resources() {
-  local name="$1" directory="$2" ids id actual volumes networks candidate db_id='' backend_id='' endpoint
+  local name="$1" directory="$2" ids id actual volumes networks candidate db_id='' backend_id='' frontend_id='' endpoint
   local output_format="${3:-state}"
   local volume="${name}_db-data" network="${name}_default"
   ids="$(docker_install_command "$DOCKER_ACCESS" ps -a --no-trunc --filter "label=com.docker.compose.project=$name" --format '{{.ID}}')" || return 1
@@ -123,6 +128,12 @@ reinstall_check_resources() {
       db_id="$candidate"
     elif [[ "$actual" == "$name|backend|$directory|$directory/compose.yaml,$directory/compose.backend.yaml" && -z "$backend_id" && -f "$directory/compose.backend.yaml" ]]; then
       backend_id="$candidate"
+      actual="$(docker_install_command "$DOCKER_ACCESS" container inspect --format '{{range .Mounts}}{{if eq .Type "volume"}}{{println .Name}}{{end}}{{end}}' "$candidate")" || return 1
+      [[ -z "$actual" ]] || return 1
+      actual="$(docker_install_command "$DOCKER_ACCESS" container inspect --format '{{range $name, $network := .NetworkSettings.Networks}}{{println $name}}{{end}}' "$candidate")" || return 1
+      [[ "$actual" == "$network" ]] || return 1
+    elif [[ "$actual" == "$name|frontend|$directory|$directory/compose.yaml,$directory/compose.frontend.yaml" && -z "$frontend_id" && -f "$directory/compose.frontend.yaml" ]]; then
+      frontend_id="$candidate"
       actual="$(docker_install_command "$DOCKER_ACCESS" container inspect --format '{{range .Mounts}}{{if eq .Type "volume"}}{{println .Name}}{{end}}{{end}}' "$candidate")" || return 1
       [[ -z "$actual" ]] || return 1
       actual="$(docker_install_command "$DOCKER_ACCESS" container inspect --format '{{range $name, $network := .NetworkSettings.Networks}}{{println $name}}{{end}}' "$candidate")" || return 1
@@ -148,10 +159,12 @@ reinstall_check_resources() {
   [[ "$actual" == "$id" ]] || return 1
   actual="$(docker_install_command "$DOCKER_ACCESS" network inspect --format '{{range $id, $container := .Containers}}{{println $id}}{{end}}' "$network")" || return 1
   while IFS= read -r endpoint; do
-    [[ -z "$endpoint" || "$endpoint" == "$id" || ( -n "$backend_id" && "$endpoint" == "$backend_id" ) ]] || return 1
+    [[ -z "$endpoint" || "$endpoint" == "$id" || ( -n "$backend_id" && "$endpoint" == "$backend_id" ) || ( -n "$frontend_id" && "$endpoint" == "$frontend_id" ) ]] || return 1
   done <<< "$actual"
   if [[ "$output_format" == ids ]]; then
-    printf '%s|%s\n' "$db_id" "$backend_id"
+    printf '%s|%s|%s\n' "$db_id" "$backend_id" "$frontend_id"
+  elif [[ -n "$frontend_id" ]]; then
+    printf '%s\n' present
   elif [[ -n "$backend_id" ]]; then
     printf 'present:%s\n' "$backend_id"
   else
@@ -163,7 +176,7 @@ reinstall_check_resources() {
 # configuration, secrets and sources; never use global Docker cleanup.
 database_reinstall() (
   set +x
-  local name="$1" directory="$2" root="$3" approval="$4" state file
+  local name="$1" directory="$2" root="$3" approval="$4" state file db backend frontend
   local progress_callback="${5:-}"
   [[ "$approval" == "$name" ]] || return 1
   [[ "$(sha256sum -- "$root/compose.yaml" | cut -d ' ' -f1)" == 4afd8f0d071e5a3b0626808b8858816ac18092360b3fdc3b8060637546717a0d ]] || {
@@ -172,25 +185,25 @@ database_reinstall() (
   if ! reinstall_check_runtime "$name" "$directory" "$root"; then
     printf '%s\n' 'Clean reinstall refused: runtime identity or infrastructure configuration could not be verified.' >&2; return 1
   fi
-  if ! state="$(reinstall_check_resources "$name" "$directory")"; then
+  if ! state="$(reinstall_check_resources "$name" "$directory" ids)"; then
     printf '%s\n' 'Clean reinstall refused: Docker resource ownership could not be verified.' >&2; return 1
   fi
-  if [[ "$state" == present:* ]]; then
-    # The backend has no named volumes; remove only the container whose
-    # Compose project, service, config files and network were verified.
-    if ! docker_install_command "$DOCKER_ACCESS" container rm -f "${state#present:}"; then
-      printf '%s\n' 'Backend removal failed.' >&2; return 1
-    fi
-    state=present
-  fi
-  if [[ "$state" == present ]]; then
+  if [[ "$state" != absent ]]; then
+    IFS='|' read -r db backend frontend <<< "$state"
+    # Remove only verified frontend/backend containers before database Compose down.
+    for file in "$frontend" "$backend"; do
+      [[ -n "$file" ]] || continue
+      docker_install_command "$DOCKER_ACCESS" container rm -f "$file" || {
+        printf '%s\n' 'Application container removal failed.' >&2; return 1;
+      }
+    done
     if ! database_compose "$name" "$directory" down --volumes; then
       printf '%s\n' 'Database removal failed. Runtime files were preserved.' >&2; return 1
     fi
   fi
   database_check_project "$name" || return 1
   # Only generated infrastructure artifacts are replaced; keep instance.conf and secrets.
-  for file in database.ready database.log compose.yaml .env backend.ready backend.log backend.env compose.backend.yaml; do
+  for file in database.ready database.log compose.yaml .env backend.ready backend.log backend.env compose.backend.yaml frontend.ready frontend.log frontend.env compose.frontend.yaml; do
     if [[ -e "$directory/$file" || -L "$directory/$file" ]]; then
       [[ -f "$directory/$file" && ! -L "$directory/$file" && -O "$directory/$file" ]] || return 1
       rm -- "$directory/$file" || return 1

@@ -107,6 +107,7 @@ installation_prepare() {
   if ! instance_prepare_runtime_path "$mode" "$name" "$directory" "$domain" "$port" "$SCRIPT_DIR/.." "$approval"; then
     echo_error 'Runtime directory preparation failed.'; pause; return 0
   fi
+  if [[ "$mode" == Development ]] && ! approve_nginx_access; then pause; return 0; fi
   # All interactive prompts occur before progress begins, preserving row positions.
   ui_progress_init "${stages[@]}"
   local i
@@ -126,20 +127,7 @@ installation_prepare() {
   if ui_progress_capture error 4 database_install "$name" "$directory" "$SCRIPT_DIR/.."; then
     ui_progress_update 4 OK
     if [[ "$mode" == Development ]]; then
-      ui_progress_update 5 RUNNING
-      if ui_progress_capture error 5 backend_install "$name" "$directory" "$SCRIPT_DIR/.."; then
-        ui_progress_update 5 OK
-        ui_progress_end
-        printf '\n'
-        echo_success 'PostgreSQL and Development backend are ready.'
-        printf '%s\n' "Backend log: $directory/backend.log" \
-          'Frontend and Nginx are not installed yet. Application schema is not initialized.'
-      else
-        ui_progress_update 5 FAILED
-        ui_progress_end
-        printf '\n'
-        echo_error "$error"
-      fi
+      install_development_application "$name" "$directory" "$SCRIPT_DIR/.." 5
     else
       ui_progress_end
       printf '\n'
@@ -155,6 +143,45 @@ installation_prepare() {
   fi
   printf '\n'
   pause
+}
+
+# Nginx host changes require explicit authorization for a standard operator.
+approve_nginx_access() {
+  local choice
+  (( EUID != 0 )) || return 0
+  if [[ ! -t 0 || ! -t 1 ]] || ! type -P sudo >/dev/null 2>&1; then
+    echo_error 'Nginx configuration requires interactive sudo approval.'
+    return 1
+  fi
+  ui_screen 'Installation / Nginx access' ''
+  echo_info 'Approve installing or updating the instance Nginx vhost on port 80.'
+  menu_select choice back 'sudo|Use sudo for Nginx' 'back|Cancel' || return 1
+  [[ "$choice" == sudo ]] && sudo -v
+}
+
+# Shared remaining stages for New installation and Clean reinstall.
+install_development_application() {
+  local name="$1" directory="$2" root="$3" row="$4" error operation domain
+  for operation in backend_install frontend_install nginx_install platform_health_check; do
+    ui_progress_update "$row" RUNNING
+    if ui_progress_capture error "$row" "$operation" "$name" "$directory" "$root"; then
+      ui_progress_update "$row" OK
+    else
+      ui_progress_update "$row" FAILED
+      ui_progress_end
+      printf '\n'
+      echo_error "${error:-Installation stage failed. See operation logs in $directory.}"
+      return 0
+    fi
+    row=$((row + 1))
+  done
+  ui_progress_end
+  printf '\n'
+  echo_success 'Development infrastructure is ready.'
+  domain="$(instance_conf_value "$directory/instance.conf" DOMAIN)"
+  printf '%s\n' "Application URL: http://$domain" \
+    "Backend log: $directory/backend.log" "Frontend log: $directory/frontend.log" "Nginx log: $directory/nginx.log" \
+    'Host HTTP routing verified. External firewall/DNS access is not verified. Application schema is not initialized.'
 }
 
 # Keep the root menu alive when the foreground installation flow receives SIGINT.
