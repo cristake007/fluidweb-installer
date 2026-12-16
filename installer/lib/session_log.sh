@@ -40,14 +40,10 @@ ui_session_dimensions() {
   UI_SESSION_COLS="${BASH_REMATCH[2]}"
 }
 
-# Only menus with short, bounded labels and progress views use the pane.
-# Detailed inventories/review/forms retain the full width; the journal remains.
+# Every screen shares the session journal. The renderer alone decides
+# whether the terminal is wide/tall enough for a right-hand panel.
 ui_session_screen() {
-  UI_SESSION_PANEL=0
-  case "$1" in
-    'Installation & Administration'|'Manage Installations'|'Manage FluidWeb'|'New Installation / Environment'|'Installation / Host Dependencies')
-      UI_SESSION_PANEL=1 ;;
-  esac
+  UI_SESSION_PANEL=1
 }
 
 ui_session_panel_draw() {

@@ -172,10 +172,12 @@ menu_select() {
       down) if (( _index < _count - 1 )); then _index=$(( _index + 1 )); fi ;;
       enter)
         printf '\033[?25h'
+        ui_session_panel_draw
         printf -v "$_result" '%s' "${_ids[_index]}"
         return 0 ;;
       back)
         printf '\033[?25h'
+        ui_session_panel_draw
         printf -v "$_result" '%s' "${_ids[_back]}"
         return 0 ;;
     esac
@@ -209,6 +211,7 @@ menu_select() {
 ui_field() {
   local result="$1" label="$2" default="$3" answer
   printf '%b%s [%s]:%b ' "$YELLOW" "$label" "$default" "$NC"
+  ui_session_panel_draw
   IFS= read -r answer || return 1
   [[ "$answer" != :back ]] || return 1
   printf -v "$result" '%s' "${answer:-$default}"

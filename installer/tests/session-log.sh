@@ -21,14 +21,27 @@ out="$(ui_session_panel_draw)"
 [[ "$out" == *'SESSION LOG'* && "$out" == *'Backend ready'* && "$out" == *'Error line'* ]]
 [[ "$out" == $'\0337'* && "$out" == *$'\0338' ]]
 [[ "$out" != *$'\033[2J'* && "$out" != *$'\033[2K'* ]]
-# Narrow and full-width detail views suppress the pane, not the journal.
+# Only insufficient terminal dimensions suppress the pane, not the journal.
 ui_session_dimensions() { UI_SESSION_ROWS=24; UI_SESSION_COLS=100; }
 [[ -z "$(ui_session_panel_draw)" ]]
 ui_session_dimensions() { UI_SESSION_ROWS=24; UI_SESSION_COLS=160; }
-ui_session_screen 'System Requirements'
-[[ -z "$(ui_session_panel_draw)" ]]
-ui_session_screen 'Manage FluidWeb'
-[[ "$(ui_session_panel_draw)" == *'Backend ready'* ]]
+# Regression: every screen (including installation forms and review) redraws
+# the journal after the full-screen clear.
+for section in 'System Requirements' 'Manage FluidWeb' \
+  'New Installation / Environment' 'New Installation / Development / Configuration' \
+  'New Installation / Development / Review' 'New Installation / Production / Configuration' \
+  'Installation / Development' 'Installation / Host Dependencies' \
+  'Manage / fluidweb-dev / Clean reinstall' 'Diagnostics'; do
+  out="$(ui_screen "$section" '')"
+  [[ "$out" == *$'\033[2J\033[H'*'SESSION LOG'*'Backend ready'* ]]
+done
+# A form redraw must preserve the value and leave the cursor in the input area.
+out="$(
+  ui_session_screen 'New Installation / Development / Configuration'
+  ui_field selected 'Instance name' 'fluidweb-dev' <<< 'example'
+  printf 'VALUE:%s' "$selected"
+)"
+[[ "$out" == *'SESSION LOG'*'VALUE:example'* ]]
 # More than one screen of events shows the latest messages.
 for ((i=1;i<=30;i++)); do ui_session_event INFO "Event $i"; done
 out="$(ui_session_panel_draw)"
