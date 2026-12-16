@@ -1,6 +1,6 @@
 # FluidWeb installer — foundation
 
-> **Java transition (2026-12-16):** [Runtime and distribution](../docs/runtime-distribution.md) supersedes the PHP/Composer/FastCGI backend target. This README still records the installer code as it exists before the Java adaptation. The PHP backend provisioning instructions below are historical implementation details, not the next implementation contract. PostgreSQL, instance management, menu/session log and safety requirements remain. Do not initialize a new Symfony workspace. The next task adapts the installer to Maven/Open Liberty and HTTP loopback.
+> **Java transition (2026-12-16):** [Runtime and distribution](../docs/runtime-distribution.md) supersedes the PHP/Composer/FastCGI backend target. This README still records the installer code as it exists before the Java adaptation. The PHP backend provisioning instructions below are historical implementation details, not the next implementation contract. PostgreSQL, instance management, menu and safety requirements remain. Do not initialize a new Symfony workspace. The next task adapts the installer to Maven/Open Liberty and HTTP loopback.
 
 Run from the repository root:
 
@@ -64,13 +64,9 @@ The backend overlay uses a separate generated `backend.env` for non-secret paths
 
 System Requirements remains read-only. New Installation plans missing packages and requests explicit approval before invoking APT. Initial automatic package support is Debian 13 and Ubuntu 24.04/26.04; existing hosts with compatible dependencies can continue without package installation. Use configured signed distribution repositories for new Docker installations (docker.io plus the distribution-specific Compose plugin, and Buildx for Development). Existing Docker CE uses its configured package source for missing plugins. Unknown origins are refused; no repository/key changes, package removal, general upgrade, Docker group change or restart of an existing daemon. Missing Nginx is not installed if port 80 or 443 is occupied or uncheckable. A new Docker daemon is started; existing unavailable daemons require administrator diagnosis. Initial minimum baseline: Docker Engine 24.0, Compose 2.24, working host Nginx and Buildx in Development. Check actual versions after installation with the selected Docker access mode. New packages may start their services through package scripts. Test with `bash installer/tests/host-dependencies.sh`; real clean-host APT installation must be validated separately. Nginx vhost configuration is a later stage.
 
-## ANSI session log
+## Operation logs
 
-The interactive installer retains a session-only event journal across screen clears and installation subshells. The right-hand panel is displayed on wide terminals (at least 142 columns and 18 rows) on every screen when enabled, including installation configuration and review, forms and progress. Screen clearing redraws the pane without clearing its journal. It shows recent status events and messages, not raw Docker/Composer/APT output. The private temporary journal is removed on normal installer exit; detailed operation logs remain in their existing locations. Plain mode is unchanged. No TUI library or background process is required. Run `bash installer/tests/session-log.sh` for the renderer/journal tests. Actual terminal appearance should be checked interactively.
-
-Session log history uses numbered, chronological entries. RUN and OK/ERR are distinct records, not changes to an earlier status. The right pane appends entries to fixed rows until a page is full and then displays the next page. Press Enter on **Session log** in the main menu to toggle the right-hand panel in place. The visibility preference applies throughout the session, and events continue to be recorded while hidden. The action does not open a separate history screen; the side pane displays the latest page. Terminal-size limits still apply. The journal is session-only and detailed operation logs are unchanged.
-
-Long messages word-wrap at the pane width with hanging indentation. Long words/paths are split only when needed. The pane paginates by rendered rows, keeping events together whenever possible; the existing 240-character event limit remains unchanged.
+The installer displays progress and status in one terminal column. Detailed operation logs remain in their normal files (including database.log, backend.log and host-dependency logs). Failures retain the existing diagnostics and log paths. No temporary session journal or sidebar is created.
 
 ## Menu structure — approved refactor
 
@@ -78,12 +74,12 @@ The root entry point remains `bash install.sh`. `admin_menu.sh` loads libraries 
 
 | File | Responsibility |
 |---|---|
-| menus/main.sh | Root navigation, cancellation notice and Session Log toggle |
+| menus/main.sh | Root navigation and cancellation notice |
 | menus/configuration.sh | New installation environment, configuration form and review |
 | menus/installation.sh | Interactive approvals, installation stages and interrupt handling shared with management |
 | menus/requirements.sh | System Requirements and Diagnostics pages |
 | menus/management.sh | Instance discovery/selection, management and Clean reinstall confirmation |
-| lib/ | Existing UI components, session log and actual operations |
+| lib/ | Existing UI components and actual operations |
 | templates/ and tests/ | Runtime configuration and regression tests |
 
 Menu modules are sourced, not separate processes. The existing installation subprocess boundary, terminal traps, action IDs, prompts, validation and operation ordering are unchanged. Add new pages to the appropriate module; do not put Docker or database implementations in menus. The Java backend migration remains a separate task. No empty frontend provisioning library is introduced before that stage exists.

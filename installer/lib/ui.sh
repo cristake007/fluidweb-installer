@@ -3,9 +3,6 @@
 UI_ALTERNATE=0
 UI_BOLD='\033[1m'
 
-# Load the session pane from the same directory as this library.
-source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/session_log.sh"
-
 ui_begin() {
   if [[ -t 0 && -t 1 && -n "${TERM:-}" && "${TERM}" != dumb && "${FLUIDWEB_PLAIN:-0}" != 1 ]]; then
     UI_ALTERNATE=1
@@ -16,11 +13,9 @@ ui_begin() {
   if [[ -n "${NO_COLOR+x}" ]]; then
     RED='' GREEN='' YELLOW='' CYAN='' UI_BOLD='' NC=''
   fi
-  ui_session_begin
 }
 
 ui_end() {
-  ui_session_end
   if (( UI_ALTERNATE )); then
     printf '\033[0m\033[?25h\033[?1049l'
   fi
@@ -38,7 +33,6 @@ ui_screen() {
   local section="$1" banner="${2-UI PREVIEW | Sample data only | No system changes}"
   if (( UI_ALTERNATE )); then
     printf '\033[2J\033[H'
-    ui_session_screen "$section"
   fi
   printf '\n%b%s%b\n' "$CYAN" '============================================================' "$NC"
   ui_header_line 'FluidWeb Platform Manager' "$GREEN"
@@ -48,12 +42,10 @@ ui_screen() {
     echo_info "$banner"
     printf '\n'
   fi
-  ui_session_panel_draw
 }
 
 pause() {
   echo_info 'Press Enter to continue...'
-  ui_session_panel_draw
   if [[ -t 0 ]]; then
     IFS= read -r || true
   fi
@@ -105,14 +97,6 @@ ui_menu_row() {
 menu_select() {
   local _result="$1" _default="$2"
   shift 2
-  # Optional internal callback: handled actions stay in the current menu.
-  local _on_select=''
-  if [[ "${1:-}" == --on-select ]]; then
-    (( $# >= 2 )) || return 2
-    _on_select="$2"
-    shift 2
-    declare -F "$_on_select" >/dev/null || return 2
-  fi
   local -a _ids=() _labels=()
   local _entry _id _label _index=0 _back=-1 _i _key _answer
   for _entry in "$@"; do
@@ -166,7 +150,6 @@ menu_select() {
     printf -v _frame '%s%s\n' "$_frame" "$_line"
   done
   printf '\033[?25l%s' "$_frame"
-  ui_session_panel_draw
 
   while true; do
     if ! _key="$(ui_read_key)"; then
@@ -179,16 +162,11 @@ menu_select() {
       up) if (( _index > 0 )); then _index=$(( _index - 1 )); fi ;;
       down) if (( _index < _count - 1 )); then _index=$(( _index + 1 )); fi ;;
       enter)
-        if [[ -n "$_on_select" ]] && "$_on_select" "${_ids[_index]}"; then
-          continue
-        fi
         printf '\033[?25h'
-        ui_session_panel_draw
         printf -v "$_result" '%s' "${_ids[_index]}"
         return 0 ;;
       back)
         printf '\033[?25h'
-        ui_session_panel_draw
         printf -v "$_result" '%s' "${_ids[_back]}"
         return 0 ;;
     esac
@@ -214,15 +192,12 @@ menu_select() {
       fi
     done
     printf '%s' "$_frame"
-    # Normal two-row selection changes do not touch the right-hand panel.
-    if (( _start != _old_start )); then ui_session_panel_draw; fi
   done
 }
 
 ui_field() {
   local result="$1" label="$2" default="$3" answer
   printf '%b%s [%s]:%b ' "$YELLOW" "$label" "$default" "$NC"
-  ui_session_panel_draw
   IFS= read -r answer || return 1
   [[ "$answer" != :back ]] || return 1
   printf -v "$result" '%s' "${answer:-$default}"
@@ -267,7 +242,6 @@ ui_progress_init() {
   UI_PROGRESS_STATES=()
   UI_PROGRESS_INLINE=0
   UI_PROGRESS_WIDTH=60
-  UI_SESSION_PANEL=1
   local _p_size _p_rows=24 _p_cols=80 _p_label _p_line _p_frame=''
   if (( UI_ALTERNATE )) && command -v stty >/dev/null 2>&1; then
     _p_size="$(stty size 2>/dev/null || true)"
@@ -290,7 +264,6 @@ ui_progress_init() {
   if (( UI_PROGRESS_INLINE )); then
     printf '\033[?25l%s' "$_p_frame"
   fi
-  ui_session_panel_draw
   return 0
 }
 
@@ -303,7 +276,6 @@ ui_progress_update() {
     *) return 2 ;;
   esac
   UI_PROGRESS_STATES[_p_index]="$_p_next"
-  ui_session_event "$_p_next" "${UI_PROGRESS_LABELS[_p_index]}"
   ui_progress_row _p_line "${UI_PROGRESS_LABELS[_p_index]}" "$_p_next"
   if (( UI_PROGRESS_INLINE )); then
     _p_offset=$(( ${#UI_PROGRESS_LABELS[@]} - _p_index ))
@@ -311,7 +283,6 @@ ui_progress_update() {
   else
     printf '%s\n' "$_p_line"
   fi
-  ui_session_panel_draw
 }
 
 # Report completed milestones in the current running row without adding rows

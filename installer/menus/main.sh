@@ -1,17 +1,9 @@
 #!/usr/bin/env bash
-# Root navigation and local Session Log action.
+# Root navigation.
 # Sourced by admin_menu.sh; do not execute directly.
-
-# The panel toggle is a local UI action, not navigation.
-main_menu_local_action() {
-  [[ "$1" == session-toggle ]] || return 1
-  ui_session_toggle
-}
 
 main() {
   local choice rc installation_notice=''
-  local -a session_options=()
-  if (( UI_ALTERNATE )); then session_options=('session-toggle|Session log'); fi
   while true; do
     ui_screen 'Installation & Administration' ''
     if [[ -n "$installation_notice" ]]; then
@@ -19,9 +11,9 @@ main() {
       printf '\n'
       installation_notice=''
     fi
-    menu_select choice new --on-select main_menu_local_action \
+    menu_select choice new \
       'new|New installation' 'manage|Manage installations' \
-      'requirements|System requirements' 'diagnostics|Diagnostics' "${session_options[@]}" 'back|Exit' || return 0
+      'requirements|System requirements' 'diagnostics|Diagnostics' 'back|Exit' || return 0
     case "$choice" in
       new)
         # Capture child status without suppressing errexit inside the child.
