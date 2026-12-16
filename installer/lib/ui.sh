@@ -105,6 +105,14 @@ ui_menu_row() {
 menu_select() {
   local _result="$1" _default="$2"
   shift 2
+  # Optional internal callback: handled actions stay in the current menu.
+  local _on_select=''
+  if [[ "${1:-}" == --on-select ]]; then
+    (( $# >= 2 )) || return 2
+    _on_select="$2"
+    shift 2
+    declare -F "$_on_select" >/dev/null || return 2
+  fi
   local -a _ids=() _labels=()
   local _entry _id _label _index=0 _back=-1 _i _key _answer
   for _entry in "$@"; do
@@ -171,6 +179,9 @@ menu_select() {
       up) if (( _index > 0 )); then _index=$(( _index - 1 )); fi ;;
       down) if (( _index < _count - 1 )); then _index=$(( _index + 1 )); fi ;;
       enter)
+        if [[ -n "$_on_select" ]] && "$_on_select" "${_ids[_index]}"; then
+          continue
+        fi
         printf '\033[?25h'
         ui_session_panel_draw
         printf -v "$_result" '%s' "${_ids[_index]}"

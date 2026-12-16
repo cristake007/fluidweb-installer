@@ -57,13 +57,31 @@ out="$(ui_session_panel_draw)"
 [[ "$out" == *'2/2 (35 events)'* ]]
 [[ "$(wc -l < "$UI_SESSION_LOG")" == 35 ]]
 [[ "$(head -n 1 "$UI_SESSION_LOG")" == *'Installer started'* ]]
-# Full history viewer: use plain selection to browse previous pages.
-out="$(
-  UI_ALTERNATE=0
-  ui_session_history <<< $'previous\nprevious\nback'
-)"
-[[ "$out" == *'Installer started'* && "$out" == *'Event 30'* ]]
-[[ "$out" == *'[RUN] Database'* && "$out" == *'[OK] Database'* ]]
+# Toggling hides only the painted rectangle. Hidden events are retained,
+# and changing screens or running an installation subshell cannot show it.
+ui_session_panel_draw >/dev/null
+ui_session_toggle > "$fixture/hidden"
+[[ "$UI_SESSION_VISIBLE" == 0 ]]
+[[ "$(cat "$fixture/hidden")" == $'\0337'*$'\0338' ]]
+[[ "$(cat "$fixture/hidden")" != *$'\033[2J'* ]]
+[[ -z "$(ui_session_panel_draw)" ]]
+( ui_session_event INFO 'Recorded while hidden' )
+ui_session_screen 'Installation / Development'
+[[ -z "$(ui_session_panel_draw)" ]]
+[[ "$(cat "$UI_SESSION_LOG")" == *'Recorded while hidden'* ]]
+ui_session_toggle > "$fixture/shown"
+[[ "$UI_SESSION_VISIBLE" == 1 ]]
+[[ "$(cat "$fixture/shown")" == *'Recorded while hidden'* ]]
+# The selector handles the toggle twice without returning or clearing.
+toggle_action() {
+  [[ "$1" == session-toggle ]] || return 1
+  ui_session_toggle
+}
+menu_select selected session-toggle --on-select toggle_action \
+  'session-toggle|Session log' 'back|Exit' \
+  <<< $'\n\n\033[B\n' > "$fixture/menu"
+[[ "$selected" == back && "$UI_SESSION_VISIBLE" == 1 ]]
+[[ "$(cat "$fixture/menu")" != *$'\033[2J'* ]]
 # Progress states append once and survive a subshell.
 (
   UI_ALTERNATE=0

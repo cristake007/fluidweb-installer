@@ -3,6 +3,8 @@
 # The shared private file survives the installation subshell; the parent owns it.
 UI_SESSION_LOG=''
 UI_SESSION_PANEL=0
+UI_SESSION_VISIBLE=1
+UI_SESSION_DRAWN_ROWS=0
 UI_SESSION_COL=0
 UI_SESSION_WIDTH=0
 
@@ -40,13 +42,37 @@ ui_session_dimensions() {
   UI_SESSION_COLS="${BASH_REMATCH[2]}"
 }
 
-# Every screen shares the session journal. The renderer alone decides
-# whether the terminal is wide/tall enough for a right-hand panel.
+# Screen clears invalidate the painted rectangle, not the user's preference.
 ui_session_screen() {
-  if [[ "$1" == 'Session Log / History' ]]; then
-    UI_SESSION_PANEL=0
+  UI_SESSION_PANEL=1
+  UI_SESSION_DRAWN_ROWS=0
+}
+
+# Erase only the previously painted panel, preserving the menu and cursor.
+ui_session_panel_clear() {
+  local row last width
+  (( UI_ALTERNATE && UI_SESSION_DRAWN_ROWS > 0 )) || return 0
+  ui_session_dimensions || return 0
+  last=$(( UI_SESSION_DRAWN_ROWS < UI_SESSION_ROWS ? UI_SESSION_DRAWN_ROWS : UI_SESSION_ROWS ))
+  width=$(( UI_SESSION_COLS - UI_SESSION_COL ))
+  if (( width > UI_SESSION_WIDTH )); then width=$UI_SESSION_WIDTH; fi
+  if (( width > 0 && UI_SESSION_COL > 0 )); then
+    printf '\0337'
+    for ((row=1;row<=last;row++)); do
+      printf '\033[%d;%dH%*s' "$row" "$UI_SESSION_COL" "$width" ''
+    done
+    printf '\0338'
+  fi
+  UI_SESSION_DRAWN_ROWS=0
+}
+
+ui_session_toggle() {
+  if (( UI_SESSION_VISIBLE )); then
+    UI_SESSION_VISIBLE=0
+    ui_session_panel_clear
   else
-    UI_SESSION_PANEL=1
+    UI_SESSION_VISIBLE=1
+    ui_session_panel_draw
   fi
 }
 
@@ -130,7 +156,7 @@ ui_session_layout() {
 ui_session_panel_draw() {
   local start count index row color line width border heading total page pages row_count
   local -a entries=() rendered=() levels=()
-  (( UI_ALTERNATE && UI_SESSION_PANEL )) || return 0
+  (( UI_ALTERNATE && UI_SESSION_PANEL && UI_SESSION_VISIBLE )) || return 0
   [[ -n "$UI_SESSION_LOG" && -f "$UI_SESSION_LOG" ]] || return 0
   ui_session_dimensions || return 0
   # Leave at least 100 columns to the existing UI and one spare column to
@@ -140,6 +166,7 @@ ui_session_panel_draw() {
   if (( width > 72 )); then width=72; fi
   UI_SESSION_COL=$(( UI_SESSION_COLS - width ))
   UI_SESSION_WIDTH=$width
+  UI_SESSION_DRAWN_ROWS=$(( UI_SESSION_ROWS - 2 ))
   mapfile -t entries < "$UI_SESSION_LOG"
   total=${#entries[@]}
   count=$(( UI_SESSION_ROWS - 4 ))
@@ -181,48 +208,4 @@ ui_session_message() {
   local level="$1" message="$2"
   ui_session_event "$level" "$message"
   if [[ -t 1 ]]; then ui_session_panel_draw; fi
-}
-
-# Browse all immutable entries without adding navigation events to the journal.
-# This viewer also works when the terminal is too narrow for the side pane.
-ui_session_history() {
-  local page=0 initialized=0 count total last start end i choice cols rows width row_count
-  local -a entries=() actions=() rendered=() levels=()
-  while true; do
-    ui_screen 'Session Log / History' ''
-    rows=24; cols=80
-    if ui_session_dimensions; then rows="$UI_SESSION_ROWS"; cols="$UI_SESSION_COLS"; fi
-    count=$(( rows > 15 ? rows - 12 : 1 ))
-    entries=()
-    if [[ -n "$UI_SESSION_LOG" && -f "$UI_SESSION_LOG" ]]; then
-      mapfile -t entries < "$UI_SESSION_LOG"
-    fi
-    total=${#entries[@]}
-    width=$(( cols > 1 ? cols - 1 : 1 ))
-    ui_session_layout rendered levels "$width" "$count" "${entries[@]}" || return 1
-    row_count=${#rendered[@]}
-    last=0
-    if (( row_count > 0 )); then last=$(( (row_count - 1) / count )); fi
-    if (( ! initialized )); then page=$last; initialized=1; fi
-    if (( page > last )); then page=$last; fi
-    start=$(( page * count ))
-    end=$(( start + count ))
-    if (( end > row_count )); then end=$row_count; fi
-    printf 'Page %d of %d | %d events\n\n' "$((page + 1))" "$((last + 1))" "$total"
-    if (( total == 0 )); then printf '%s\n' 'No session events.'; fi
-    for ((i=start;i<end;i++)); do
-      printf '%s\n' "${rendered[i]}"
-    done
-    printf '\n'
-    actions=()
-    if (( page > 0 )); then actions+=('previous|Previous page'); fi
-    if (( page < last )); then actions+=('next|Next page'); fi
-    actions+=('back|Back')
-    menu_select choice back "${actions[@]}" || return 0
-    case "$choice" in
-      previous) if (( page > 0 )); then page=$((page - 1)); fi ;;
-      next) if (( page < last )); then page=$((page + 1)); fi ;;
-      back) return 0 ;;
-    esac
-  done
 }
