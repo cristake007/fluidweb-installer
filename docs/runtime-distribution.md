@@ -46,7 +46,7 @@ Contractele de package signing, dependențe/versiuni, activare atomică, compens
 
 ## Installer
 
-Bash ANSI pregătește infrastructura; wizardul web Angular inițializează schema, datele obligatorii și administratorul cu token unic, fără să ceară iar parola DB. Nu inițializăm schema de aplicație din Bash. PostgreSQL și Clean reinstall DB-only au fost validate pe hostul product owner-ului.
+Bash ANSI pregătește infrastructura; aplicația creează schema la pornire, iar installerul rulează comanda aplicației care creează System Administrator, conform [BOOT-018](https://github.com/cristake007/fluidweb/blob/dev/docs/bootstrap.md). Fără wizard web. Nu inițializăm schema de aplicație din Bash. PostgreSQL și Clean reinstall DB-only au fost validate pe hostul product owner-ului.
 
 Următorul increment: înlocuirea bootstrapului Symfony/Composer și a imaginii PHP-FPM cu workspace Maven, Liberty, JDK și configurație HTTP; build și readiness autentificată PostgreSQL, verificarea proxy-ului și lifecycle. Nu se modifică contractul funcțional DB-only deja validat; Clean reinstall extinde incremental resetarea completă Development. Backend Development se pregătește prin install.sh, fără comenzi Docker manuale. Production nu compilează. Nu se creează manageri sau extensii de business în Etapa 0.
 
