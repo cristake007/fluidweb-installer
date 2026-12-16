@@ -77,7 +77,7 @@ The root entry point remains `bash install.sh`. `admin_menu.sh` loads libraries 
 | menus/main.sh | Root navigation and cancellation notice |
 | menus/configuration.sh | New installation environment, configuration form and review |
 | menus/installation.sh | Interactive approvals, installation stages and interrupt handling shared with management |
-| menus/requirements.sh | System Requirements and Diagnostics pages |
+| menus/requirements.sh | System Requirements page |
 | menus/management.sh | Instance discovery/selection, management and Clean reinstall confirmation |
 | lib/ | Existing UI components and actual operations |
 | templates/ and tests/ | Runtime configuration and regression tests |

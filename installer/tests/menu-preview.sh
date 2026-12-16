@@ -92,7 +92,7 @@ out="$(run_menu "$input")"
 assert_contains "$out" 'Clean reinstall canceled.'
 assert_contains "$out" 'Uninstall' 
 assert_absent "$out" 'Repair installation'
-out="$(run_menu $'requirements\ncheck\nback\ndiagnostics\ncheck\nback\n')"
+out="$(run_menu $'requirements\ncheck\nback\nback\n')"
 assert_contains "$out" 'System Requirements'
 assert_contains "$out" 'Nginx (host)'
 assert_contains "$out" 'Host Dependencies'
@@ -104,7 +104,7 @@ assert_absent "$out" 'Inventory only.'
 assert_absent "$out" 'Bash                    ['
 assert_absent "$out" 'Privileges              ['
 assert_contains "$out" 'Operating system'
-assert_contains "$out" 'Diagnostics'
+assert_absent "$out" 'Diagnostics'
 out="$(run_menu $'1\nback\n')"
 assert_contains "$out" 'Invalid action'
 out="$(run_menu '')"

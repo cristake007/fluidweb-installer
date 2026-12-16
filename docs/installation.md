@@ -145,3 +145,5 @@ Identitatea operatorului pe host și identitatea procesului aplicației în cont
 Backendul Java înlocuiește restricția UID 0: operatorul root primește runtime UID/GID 10001, operatorul standard își păstrează UID/GID. Bootstrap-ul din container pregătește exclusiv mount-urile dedicate și copia privată a secretului, apoi reduce privilegiile înainte de Maven/JVM. Sursele sunt montate read-only, target și cache separate. Portul backend este ales din 9080–9179, diferit de frontend, publicat pe loopback. Suportul trebuie confirmat prin instalare Docker și Clean reinstall în ambele moduri; nu declarăm validare pe baza codului.
 
 **Interfață terminal:** un singur panou de lucru, fără Session Log, jurnal temporar sau opțiune de comutare. Progresul pe subetape, mesajele de stare și fișierele de log ale operațiunilor se păstrează.
+
+**Meniul principal:** New installation, Manage installations, System requirements și Exit. Pagina separată Diagnostics este eliminată; inventarul hostului rămâne în System Requirements, inclusiv Host Dependencies. Health check al instanței rămâne o operațiune separată, de implementat în Manage installations.

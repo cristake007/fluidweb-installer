@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# System requirements inventory and diagnostics pages.
+# System requirements inventory page.
 # Sourced by admin_menu.sh; do not execute directly.
 
 show_requirement_rows() {
@@ -36,15 +36,4 @@ show_requirements() {
     menu_select choice back 'check|Refresh checks' 'back|Back' || return 0
     [[ "$choice" != back ]] || return 0
   done
-}
-
-show_diagnostics() {
-  ui_screen 'Diagnostics'
-  printf '%-25s %s\n' 'Docker connectivity' 'Not checked' \
-    'Instance discovery' 'Not checked' 'Host Nginx / vhost' 'Not checked' 'Frontend / API health' 'Not checked' \
-    'Database readiness' 'Not checked' 'Installer logs' 'Not available in preview'
-  printf '\n'
-  local choice
-  menu_select choice back 'check|Preview diagnostic run' 'back|Back' || return 0
-  if [[ "$choice" == check ]]; then ui_preview_action; fi
 }

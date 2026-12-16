@@ -62,7 +62,7 @@ instance_action() {
         'Runtime directory:' "$directory" 'Database:' 'PostgreSQL 18.7 (internal)' \
         'Reverse proxy:' 'Nginx (host)' 'Configuration:' 'No secrets shown'
       pause; return 0 ;;
-    'Health check') show_diagnostics; return 0 ;;
+    'Health check') echo_note 'Instance health check is not implemented yet.'; pause; return 0 ;;
     'Backup & restore')
       menu_select choice back \
         'backup|Create backup (preview)' 'restore|Restore backup (preview)' 'back|Back' || return 0
