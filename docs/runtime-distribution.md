@@ -8,6 +8,7 @@
 |---|---|
 | PHP-FPM | 8.6.0, `php:8.6.0-fpm-trixie` |
 | Symfony | Skeleton, 8.2.1 |
+| Composer | 2.11.4, `composer:2.11.4` (build stage) |
 | Doctrine DBAL | 4.6.0 |
 | PostgreSQL | `postgres:18.7-trixie` |
 | Node.js | 26.15.0, `node:26.15.0-trixie` |
@@ -39,3 +40,7 @@ Model EspoCRM: ZIP construit în repository separat, PHP pregătit pentru distri
 Bash ANSI pregătește infrastructura; wizardul web Angular inițializează schema, datele obligatorii și administratorul cu token unic, fără să ceară iar parola DB. Nu inițializăm schema din installerul Bash. PostgreSQL și Clean reinstall DB-only au fost validate pe hostul utilizatorului. Următorul increment: workspace Symfony Skeleton în backend/, runtime PHP-FPM, Composer lockfile, DBAL și verificări reale, integrare în installer. Nu schimbăm comportamentul DB-only până când compatibilitatea Clean reinstall este demonstrată.
 
 EspoCRM 10 este referință de implementare pentru mecanisme comune; nu importăm codul FluidWeb-old. Detaliile tehnice sunt validate incremental, fără redeschiderea deciziilor acceptate fără dovezi.
+
+### Pregătire backend
+
+Manifestul inițial și Dockerfile-ul PHP-FPM sunt în `backend/` și `docker/backend/`. Rezoluția reală Composer, generarea fișierelor Flex și integrarea în installer sunt nevalidate și nu sunt declarate finalizate. Vezi [backend/README.md](../backend/README.md).
