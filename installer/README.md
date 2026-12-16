@@ -89,3 +89,7 @@ The root entry point remains `bash install.sh`. `admin_menu.sh` loads libraries 
 Menu modules are sourced, not separate processes. The existing installation subprocess boundary, terminal traps, action IDs, prompts, validation and operation ordering are unchanged. Add new pages to the appropriate module; do not put Docker or database implementations in menus. The Java backend migration remains a separate task. No empty frontend provisioning library is introduced before that stage exists.
 
 Regression entry point: `bash installer/tests/menu-preview.sh` (includes syntax checks for all menu and library scripts). Run the remaining installer tests and verify the terminal on a real host before declaring the refactor accepted.
+
+### Root and standard-user operation (Java transition)
+
+Both host invocation modes are required. No extra host account is mandatory. Root uses direct privileged operations; a standard user uses approved sudo only when necessary. Container runtime identity is independent of host operator identity. Preserve ownership, secret permissions, resource checks and destructive confirmations. Java/Maven/Node remain Docker-only. The current transitional PHP backend explicitly refuses UID 0; this is a known blocker to be removed by the Java backend replacement, not a supported PHP root mode. Test actual Development install and Clean reinstall in both modes before marking the requirement complete. See [installation contract](../docs/installation.md).

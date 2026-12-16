@@ -25,13 +25,13 @@
 
 ## M0.5 — Installer și lifecycle
 
-- [ ] install.sh și interfață Bash/ANSI; preflight, instalare Development completă, diagnostic și status; domeniu solicitat, vhost Nginx validat și instalat fără afectarea altor configurații.
+- [ ] install.sh și interfață Bash/ANSI; preflight, instalare Development completă atât ca root, cât și ca utilizator standard (fără cont host suplimentar, aplicație containerizată), diagnostic și status; domeniu solicitat, vhost Nginx validat și instalat fără afectarea altor configurații.
 - [ ] Reluare sigură după întrerupere, fără meniu separat de repair; reinstalare curată confirmată, oprire/pornire și dezinstalare fără afectarea resurselor străine sau ștergerea surselor.
 - [ ] Fără fixture-uri implicite, cont administrativ demonstrativ sau extensii instalate preventiv.
 
 ## M0.6 — Validare
 
-- [ ] Teste automatizate pentru build, infrastructură, proxy, persistență, reset, conflicte și lifecycle. CI la SHA exact, documentație sincronizată.
+- [ ] Teste automatizate pentru build, infrastructură, proxy, persistență, reset, conflicte și lifecycle; verificare reală în ambele moduri de privilegiu, cu ownership și secrete protejate. CI la SHA exact, documentație sincronizată.
 - [ ] Fundație Production construită din imagini versionate, fără surse montate ori hot reload; nu se declară distribuția Production completă.
 - [ ] Raport cu dovezi, versiuni, comenzi, rezultate reale și decizii rămase deschise.
 
