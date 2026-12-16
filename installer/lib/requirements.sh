@@ -85,6 +85,53 @@ requirements_disk() {
   fi
 }
 
+# Local TCP listener snapshot. 0 free, 1 listening, 2 unknown.
+# This is advisory; Docker's actual bind and resource checks remain authoritative.
+requirements_port() {
+  local port="$1" output hex table sl addr remote state rest
+  [[ "$port" =~ ^[1-9][0-9]{0,4}$ ]] && (( 10#$port <= 65535 )) || return 2
+  if type -P ss >/dev/null 2>&1; then
+    if output="$(ss -H -ltn "sport = :$port" 2>/dev/null)"; then
+      [[ -z "$output" ]] && return 0
+      return 1
+    fi
+  fi
+  printf -v hex '%04X' "$port"
+  [[ -r /proc/net/tcp ]] || return 2
+  for table in /proc/net/tcp /proc/net/tcp6; do
+    [[ -e "$table" ]] || continue
+    [[ -r "$table" ]] || return 2
+    while read -r sl addr remote state rest; do
+      if [[ "$state" == 0A && "${addr##*:}" == "$hex" ]]; then return 1; fi
+    done < "$table" || return 2
+  done
+  return 0
+}
+
+requirements_default_ports() {
+  local port label rc
+  for port in 80 443 8080 8081; do
+    case "$port" in
+      80) label='HTTP port 80' ;;
+      443) label='HTTPS port 443' ;;
+      8080) label='Dev upstream 8080' ;;
+      8081) label='Prod upstream 8081' ;;
+    esac
+    rc=0
+    requirements_port "$port" || rc=$?
+    case "$rc" in
+      0) requirements_emit "$label" FREE 'No TCP listener detected' ;;
+      1)
+        if (( port == 80 || port == 443 )); then
+          requirements_emit "$label" LISTENING 'Shared host port; service ownership not checked'
+        else
+          requirements_emit "$label" BUSY 'TCP listener detected; choose another upstream'
+        fi ;;
+      *) requirements_emit "$label" UNKNOWN 'Cannot inspect local TCP listeners' ;;
+    esac
+  done
+}
+
 requirements_collect_system() {
   local kernel architecture release os cores base
   kernel="$(uname -s 2>/dev/null || true)"
@@ -125,7 +172,7 @@ requirements_collect_system() {
     requirements_emit 'Privileges' INFO "UID $EUID; sudo not found"
   fi
 
-  requirements_emit 'Network and ports' PENDING 'Checked after instance configuration is selected'
+  requirements_default_ports
 }
 
 requirements_collect_dependencies() {
@@ -139,5 +186,12 @@ requirements_collect_dependencies() {
   nginx="$(type -P nginx || true)"
   if [[ -z "$nginx" && -x /usr/sbin/nginx ]]; then nginx=/usr/sbin/nginx; fi
   requirements_tool 'Nginx (host)' "${nginx:-nginx}" -v
-  requirements_emit 'Docker daemon' PENDING 'Service/access verification in host dependencies step'
+  local rc=0
+  docker_access_probe direct || rc=$?
+  case "$rc" in
+    0) requirements_emit 'Docker daemon' OK 'Local daemon accessible' ;;
+    2) requirements_emit 'Docker daemon' DENIED 'Permission denied; sudo can be requested during installation' ;;
+    3) requirements_emit 'Docker daemon' MISSING 'Docker CLI not installed' ;;
+    *) requirements_emit 'Docker daemon' UNAVAILABLE 'Local daemon not reachable' ;;
+  esac
 }

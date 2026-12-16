@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
+source "$ROOT/installer/lib/docker.sh"
+source "$ROOT/installer/lib/requirements.sh"
+source "$ROOT/installer/lib/instance_config.sh"
+fixture="$(mktemp -d)"
+trap 'rm -rf -- "$fixture"' EXIT
+mkdir "$fixture/repo"
+# Deterministic listener fixture, no real binding or service operations.
+requirements_port() { [[ "$1" != 8081 ]]; }
+instance_prepare Development fluidweb-dev "$fixture/dev" fluidweb.localhost 8080 "$fixture/repo"
+[[ "$(stat -c %a "$fixture/dev")" == 700 ]]
+[[ "$(stat -c %a "$fixture/dev/secrets")" == 700 ]]
+[[ "$(stat -c %a "$fixture/dev/instance.conf")" == 600 ]]
+for file in "$fixture/dev/secrets/database-password" "$fixture/dev/secrets/app-secret"; do
+  [[ "$(stat -c %a "$file")" == 600 ]]
+  [[ "$(cat "$file")" =~ ^[0-9a-f]{64}$ ]]
+done
+[[ "$(cat "$fixture/dev/secrets/database-password")" != "$(cat "$fixture/dev/secrets/app-secret")" ]]
+grep -qx 'STATE=prepared' "$fixture/dev/instance.conf"
+grep -qx 'FRONTEND_HOST=127.0.0.1' "$fixture/dev/instance.conf"
+before="$(cat "$fixture/dev/secrets/database-password")"
+if instance_prepare Development fluidweb-dev "$fixture/dev" fluidweb.localhost 8080 "$fixture/repo" 2>/dev/null; then exit 1; fi
+[[ "$before" == "$(cat "$fixture/dev/secrets/database-password")" ]]
+for path in "$fixture/repo/instance" "$fixture/missing/instance" "$fixture/../unsafe"; do
+  if instance_validate Development fluidweb-dev "$path" fluidweb.localhost 8080 "$fixture/repo" 2>/dev/null; then exit 1; fi
+done
+if instance_validate Development fluidweb-dev "$fixture/busy" fluidweb.localhost 8081 "$fixture/repo" 2>/dev/null; then exit 1; fi
+ln -s "$fixture" "$fixture/link"
+if instance_validate Development fluidweb-dev "$fixture/link/instance" fluidweb.localhost 8080 "$fixture/repo" 2>/dev/null; then exit 1; fi
+mkdir -p "$fixture/other-git/.git"
+if instance_validate Development fluidweb-dev "$fixture/other-git/instance" fluidweb.localhost 8080 "$fixture/repo" 2>/dev/null; then exit 1; fi
+if instance_validate Development fluidweb-dev "$fixture/bad-port" fluidweb.localhost 80 "$fixture/repo" 2>/dev/null; then exit 1; fi
+if valid_domain $'example.com\nINJECT=1'; then exit 1; fi
+instance_prepare Production fluidweb-prod "$fixture/prod" APP.EXAMPLE.COM 8080 "$fixture/repo"
+grep -qx 'DOMAIN=app.example.com' "$fixture/prod/instance.conf"
+if instance_validate Development fluidweb-dev "$fixture/bad" https://bad.example 8080 "$fixture/repo" 2>/dev/null; then exit 1; fi
+[[ ! -e "$fixture/busy" && ! -e "$fixture/bad-port" && ! -e "$fixture/bad" ]]
+printf '%s\n' 'Instance configuration tests passed.'

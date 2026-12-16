@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
-for file in install.sh installer/admin_menu.sh installer/lib/ui.sh installer/lib/log.sh installer/lib/requirements.sh; do
+for file in install.sh installer/admin_menu.sh installer/lib/ui.sh installer/lib/log.sh installer/lib/requirements.sh installer/lib/docker.sh installer/lib/instance_config.sh; do
   bash -n "$ROOT/$file"
 done
 assert_contains() {
@@ -13,27 +13,34 @@ assert_absent() {
 run_menu() { printf '%s' "$1" | bash "$ROOT/install.sh" --plain; }
 out="$(run_menu $'back\n')"
 assert_contains "$out" 'Installation & Administration'
-assert_contains "$out" 'No system changes'
+assert_absent "$out" 'UI PREVIEW'
 assert_absent "$out" '1) New installation'
 assert_absent "$out" 'Up/Down: Navigate'
-out="$(run_menu $'new\ndevelopment\n\n\n\n\ninstall\nback\n')"
+fixture="$(mktemp -d)"
+trap 'rm -rf -- "$fixture"' EXIT
+mkdir "$fixture/bin"
+printf '#!/usr/bin/env bash\nprintf "1.2.3\\n"\n' > "$fixture/bin/docker"
+printf '#!/usr/bin/env bash\nexit 0\n' > "$fixture/bin/ss"
+chmod +x "$fixture/bin/docker" "$fixture/bin/ss"
+export PATH="$fixture/bin:$PATH"
+printf -v input 'new\ndevelopment\n\n%s\n\n\ninstall\nback\n' "$fixture/dev"
+out="$(run_menu "$input")"
 assert_contains "$out" 'Development / Review'
 assert_contains "$out" 'http://fluidweb.localhost'
 assert_contains "$out" '127.0.0.1:8080'
-assert_contains "$out" 'Installation preview completed.'
-assert_contains "$out" 'No commands were run'
-assert_contains "$out" 'all stage results are simulated'
-assert_contains "$out" 'Example application URL (not verified): http://fluidweb.localhost'
-assert_contains "$out" '[ RUNNING ]'
-assert_contains "$out" '[ OK ]'
-assert_absent "$out" 'INSTALLATION / Confirmation'
-out="$(run_menu $'new\nproduction\n\n\napp.example.com\n\ninstall\nback\n')"
+assert_contains "$out" 'Instance configuration prepared.'
+assert_contains "$out" 'Services are not installed or running yet.'
+[[ -f "$fixture/dev/instance.conf" && -f "$fixture/dev/secrets/database-password" ]]
+assert_absent "$out" 'Installation preview completed.'
+printf -v input 'new\nproduction\n\n%s\napp.example.com\n\ninstall\nback\n' "$fixture/prod"
+out="$(run_menu "$input")"
 assert_contains "$out" 'Production / Review'
 assert_contains "$out" 'https://app.example.com (TLS configuration pending)'
-assert_contains "$out" 'Example application URL (not verified): https://app.example.com'
 assert_contains "$out" '127.0.0.1:8081'
-assert_contains "$out" 'Installation preview completed.'
-out="$(run_menu $'new\ndevelopment\n\n\nhttps://bad.example\n\n\ncustom.localhost\n8090\nedit\n\n\n\n\nback\nback\n')"
+assert_contains "$out" 'Instance configuration prepared.'
+[[ -f "$fixture/prod/instance.conf" ]]
+printf -v input 'new\ndevelopment\n\n%s\nhttps://bad.example\n\n\ncustom.localhost\n8090\nedit\n\n\n\n\nback\nback\n' "$fixture/edited"
+out="$(run_menu "$input")"
 assert_contains "$out" 'Enter a domain such as'
 assert_contains "$out" 'http://custom.localhost'
 assert_contains "$out" '127.0.0.1:8090'

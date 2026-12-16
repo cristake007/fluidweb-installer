@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-# Host inventory is read-only. Installation and lifecycle actions remain previews.
+# Host inventory and configuration preparation are implemented; service installation is not.
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/lib/log.sh"
 source "$SCRIPT_DIR/lib/ui.sh"
+source "$SCRIPT_DIR/lib/docker.sh"
 source "$SCRIPT_DIR/lib/requirements.sh"
+source "$SCRIPT_DIR/lib/instance_config.sh"
 
 usage() {
   printf '%s\n' 'Usage: bash install.sh [--plain|--help]' \
-    'Read-only system requirements; installation and lifecycle actions are previews.'
+    'Read-only system requirements and instance configuration preparation; service installation is not implemented.'
 }
 
 case "${1:-}" in
@@ -26,51 +28,82 @@ trap 'exit 143' TERM
 trap 'exit 129' HUP
 ui_begin
 
-valid_domain() {
-  local domain="$1" label
-  local -a labels
-  [[ "${#domain}" -le 253 && "$domain" == *.* && "$domain" != .* && "$domain" != *. && "$domain" != *..* ]] || return 1
-  IFS=. read -r -a labels <<< "$domain"
-  for label in "${labels[@]}"; do
-    [[ "$label" =~ ^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$ ]] || return 1
-  done
-  [[ ! "${labels[-1]}" =~ ^[0-9]+$ ]]
+# Ask only after a real permission failure. Password entry belongs to sudo itself.
+select_docker_access() {
+  local choice rc=0
+  DOCKER_ACCESS=direct
+  docker_access_probe direct || rc=$?
+  case "$rc" in
+    0) return 0 ;;
+    2)
+      if [[ ! -t 0 || ! -t 1 ]] || ! type -P sudo >/dev/null 2>&1; then
+        echo_error 'Docker access denied; interactive sudo is unavailable.'
+        return 1
+      fi
+      echo_info 'The current user cannot access the local Docker daemon.'
+      printf '%s\n\n' 'Use sudo for Docker commands in this installation session?'
+      menu_select choice back 'sudo|Use sudo for Docker' 'back|Cancel' || return 1
+      [[ "$choice" == sudo ]] || return 1
+      if sudo -v && docker_access_probe sudo; then
+        DOCKER_ACCESS=sudo
+        return 0
+      fi
+      echo_error 'Docker is not accessible through sudo.'
+      return 1 ;;
+    3) echo_error 'Docker CLI is missing. Dependency installation is not implemented yet.'; return 1 ;;
+    *) echo_error 'Local Docker daemon is unavailable.'; return 1 ;;
+  esac
 }
 
-installation_preview() {
-  local mode="$1" name="$2" domain="$3" port="$4" i url
-  local -a stages=('System requirements' 'Docker Engine' 'Docker Compose' \
+installation_prepare() {
+  local mode="$1" name="$2" directory="$3" domain="$4" port="$5" error
+  local -a stages=('Linux / upstream validation' 'Docker daemon access' 'Docker Compose' \
     'Instance configuration' 'Database' 'Backend' 'Frontend' \
     'Nginx virtual host' 'Platform health check')
-  ui_screen "Installation / $mode"
+  ui_screen "Installation / $mode" ''
   printf '%-22s %s\n' 'Instance:' "$name" 'Domain:' "$domain" \
-    'Nginx upstream:' "127.0.0.1:$port"
+    'Nginx upstream:' "127.0.0.1:$port" 'Runtime directory:' "$directory"
   printf '\n'
-  echo_info 'Installation preview - all stage results are simulated.'
-  printf '\n'
+  if ! error="$(instance_validate "$mode" "$name" "$directory" "$domain" "$port" "$SCRIPT_DIR/.." 2>&1)"; then
+    echo_error "$error"; pause; return 0
+  fi
+  if [[ "$(uname -s 2>/dev/null)" != Linux ]]; then
+    echo_error 'Linux is required.'; pause; return 0
+  fi
+  if ! select_docker_access; then pause; return 0; fi
+  if ! docker_compose_probe "$DOCKER_ACCESS"; then
+    echo_error 'Docker Compose plugin is unavailable. Dependency installation is not implemented yet.'
+    pause; return 0
+  fi
+  # All interactive prompts occur before progress begins, preserving row positions.
   ui_progress_init "${stages[@]}"
-  for i in "${!stages[@]}"; do
+  local i
+  for i in 0 1 2; do
     ui_progress_update "$i" RUNNING
-    # Short visual demonstration only; never delay noninteractive tests.
-    if (( UI_ALTERNATE )) && command -v sleep >/dev/null 2>&1; then sleep 0.25; fi
     ui_progress_update "$i" OK
   done
-  ui_progress_end
-  printf '\n'
-  echo_success 'Installation preview completed.'
-  printf '%s\n' 'No commands were run and no changes were saved.'
-  if [[ "$mode" == Development ]]; then
-    url="http://$domain"
+  ui_progress_update 3 RUNNING
+  if error="$(instance_prepare "$mode" "$name" "$directory" "$domain" "$port" "$SCRIPT_DIR/.." 2>&1)"; then
+    ui_progress_update 3 OK
+    ui_progress_end
+    printf '\n'
+    echo_success 'Instance configuration prepared.'
+    printf '%s\n' "Configuration: $directory/instance.conf" \
+      'Secrets generated in the private runtime directory.' \
+      'Services are not installed or running yet.'
   else
-    url="https://$domain"
+    ui_progress_update 3 FAILED
+    ui_progress_end
+    printf '\n'
+    echo_error "$error"
   fi
-  printf '\n%s\n\n' "Example application URL (not verified): $url"
+  printf '\n'
   pause
 }
 
 new_installation() {
-  local mode name directory port domain url default_port choice previous_name default_directory
-  ui_screen 'New Installation / Environment'
+  local mode name directory port domain url default_port choice previous_name default_directory error
+  ui_screen 'New Installation / Environment' ''
   printf '%s\n\n' 'Select the environment to configure.'
   menu_select mode development \
     'development|Development - editable sources, automatic reload' \
@@ -83,7 +116,7 @@ new_installation() {
   directory="/opt/fluidweb/$name"
   port="$default_port"
   while true; do
-    ui_screen "New Installation / $mode / Configuration"
+    ui_screen "New Installation / $mode / Configuration" ''
     printf '%s\n\n' 'Press Enter to accept a default; type :back in any field to go back.'
     previous_name="$name"
     ui_field name 'Instance name' "$name" || return 0
@@ -107,31 +140,36 @@ new_installation() {
     fi
     domain="${domain,,}"
     ui_field port 'Local frontend upstream port' "$port" || return 0
-    if [[ ! "$port" =~ ^[0-9]{1,5}$ ]] || (( 10#$port < 1 || 10#$port > 65535 )); then
-      echo_error 'Enter a port between 1 and 65535.'
+    if [[ ! "$port" =~ ^[0-9]{1,5}$ ]] || (( 10#$port < 1024 || 10#$port > 65535 )); then
+      echo_error 'Enter an upstream port between 1024 and 65535.'
       port="$default_port"
       pause
       continue
     fi
     port=$((10#$port))
+    if ! error="$(instance_validate "$mode" "$name" "$directory" "$domain" "$port" "$SCRIPT_DIR/.." 2>&1)"; then
+      echo_error "$error"
+      pause
+      continue
+    fi
     if [[ "$mode" == Development ]]; then
       url="http://$domain"
     else
       url="https://$domain (TLS configuration pending)"
     fi
-    ui_screen "New Installation / $mode / Review"
+    ui_screen "New Installation / $mode / Review" ''
     printf '%-22s %s\n' 'Environment:' "$mode" 'Instance:' "$name" \
       'Runtime directory:' "$directory" 'Domain:' "$domain" \
       'Frontend upstream:' "127.0.0.1:$port" 'Application URL:' "$url" \
       'Reverse proxy:' 'Nginx (host)' 'Database:' 'PostgreSQL 18 (internal)' \
       'Core:' 'PHP / Symfony' 'Frontend:' 'Angular / NG-ZORRO'
-    printf '\n%s\n\n' 'Configuration is not persisted in the preview.'
+    printf '\n%s\n\n' 'Install prepares configuration and secrets only; services are not installed yet.'
     menu_select choice install \
       'install|Install' 'edit|Edit configuration' 'back|Back' || return 0
     case "$choice" in
       back) return 0 ;;
       edit) continue ;;
-      install) installation_preview "$mode" "$name" "$domain" "$port"; return 0 ;;
+      install) installation_prepare "$mode" "$name" "$directory" "$domain" "$port"; return 0 ;;
     esac
   done
 }
@@ -143,9 +181,9 @@ show_requirement_rows() {
       Bash|Privileges) continue ;;
     esac
     case "$status" in
-      OK|FOUND) color="$GREEN" ;;
-      MISSING|UNKNOWN|PENDING) color="$YELLOW" ;;
-      UNSUPPORTED) color="$RED" ;;
+      OK|FOUND|FREE) color="$GREEN" ;;
+      MISSING|UNKNOWN|LISTENING) color="$YELLOW" ;;
+      UNSUPPORTED|BUSY|DENIED|UNAVAILABLE) color="$RED" ;;
       *) color="$NC" ;;
     esac
     printf '%-23s %b%-13s%b %s\n' "$label" "$color" "[$status]" "$NC" "$detail"
@@ -247,7 +285,7 @@ manage_installations() {
 main() {
   local choice
   while true; do
-    ui_screen 'Installation & Administration'
+    ui_screen 'Installation & Administration' ''
     menu_select choice new \
       'new|New installation' 'manage|Manage installations' \
       'requirements|System requirements' 'diagnostics|Diagnostics' 'back|Exit' || return 0

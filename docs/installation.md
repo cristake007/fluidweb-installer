@@ -1,6 +1,6 @@
 # Installer, medii și deployment
 
-**Stare:** contract funcțional pentru proiectul nou; mecanismele Symfony/Angular și distribuția de producție sunt DRAFT tehnic. Principiile DEV-001–014 sunt păstrate din [deciziile originale](https://github.com/cristake007/springbot-test/blob/e6ce193d73ac0298ed033021044ce1b09efb4ae3/docs/installation.md), cu reviziile de stack de mai jos. Există un preview interactiv al installerului și inventarul read-only System Requirements. Instalarea și administrarea reală nu sunt implementate.
+**Stare:** contract funcțional pentru proiectul nou; mecanismele Symfony/Angular și distribuția de producție sunt DRAFT tehnic. Principiile DEV-001–014 sunt păstrate din [deciziile originale](https://github.com/cristake007/springbot-test/blob/e6ce193d73ac0298ed033021044ce1b09efb4ae3/docs/installation.md), cu reviziile de stack de mai jos. Există inventarul read-only și pregătirea reală a configurației instanței. Instalarea serviciilor și administrarea reală nu sunt implementate.
 
 ## Obiectiv
 
@@ -93,4 +93,10 @@ Decizii explicite ale product owner-ului: Nginx rulează pe host în ambele medi
 
 ### System Requirements — implementare inițială
 
-Meniul execută inventarul read-only al hostului prin installer/lib/requirements.sh, afișând două secțiuni pe aceeași pagină (System Requirements și Host Dependencies). Versiunea Bash și detaliile de privilegii sunt colectate intern, dar nu sunt afișate. Inventarul include: Linux, kernel, arhitectură, CPU, memorie, filesystem-ul runtime implicit, accesul curent la cale, Bash, UID și disponibilitatea sudo (nu autorizarea), Docker CLI/Compose și Nginx. FOUND înseamnă detectare și citire versiune, nu validarea compatibilității sau pornirea serviciilor. Nu instalează pachete, nu solicită sudo și nu verifică rețeaua externă. Daemonul Docker, conflictele de porturi, calea exactă a instanței și pragurile minime rămân de validat în etapele următoare. Inventarul nu declară serverul pregătit pentru instalare. Fluxul Install rămâne simulat până la conectarea etapelor reale.
+Inventarul read-only afișează două secțiuni: System Requirements și Host Dependencies. Bash și privilegiile sunt colectate intern. Nu instalăm pachete sau modificăm servicii din această pagină. FOUND indică disponibilitatea executabilului și a versiunii, nu compatibilitatea garantată.
+
+### Configurarea inițială a instanței — increment
+
+System Requirements afișează listener-ele TCP locale pentru 80/443 și 8080/8081. Porturile publice pot fi partajate de Nginx; portul upstream ales se verifică din nou înainte de creare, fără a garanta rezervarea. Docker daemon local se probează read-only; când accesul este refuzat, utilizatorul poate accepta explicit sudo, iar parola este gestionată de sudo. Nu modificăm grupul docker și nu adoptăm contexte remote/rootless implicit. Lipsa Docker/Compose sau un daemon inaccesibil blochează acest increment, până la implementarea instalării dependențelor.
+
+Install pregătește configurația și secretele, fără a porni servicii. Pentru acest increment, directorul runtime trebuie să fie nou, în afara Git (inclusiv alte worktree-uri detectabile), cu părinte existent, canonic și accesibil utilizatorului; nu suprascriem directoare și nu escaladăm automat pentru filesystem. În acest increment calea absolută folosește caractere alfanumerice, punct, underscore, cratimă și slash; validarea înainte de review permite corectarea formularului și se repetă înainte de scriere. Formatul provizoriu instance.conf v1 este date, nu shell executabil; director 0700, fișiere 0600, secrete independente de 256 biți din /dev/urandom, referințe relative. Starea prepared nu înseamnă instalat. În caz de eroare, păstrăm starea incompletă, fără ștergere automată. Configurația Compose, verificarea conflictelor de resurse și vhost, TLS, recovery și instalarea serviciilor rămân etape separate.
