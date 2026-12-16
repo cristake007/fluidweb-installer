@@ -108,6 +108,23 @@ requirements_port() {
   return 0
 }
 
+# Find a fresh upstream candidate; a saved list of free ports becomes stale.
+# Limit the automatic search to 100 ports. The caller may enter another port.
+requirements_find_free_port() {
+  local start="$1" candidate rc
+  [[ "$start" =~ ^[1-9][0-9]{0,4}$ ]] && (( start >= 1024 && start <= 65535 )) || return 2
+  for ((candidate=start; candidate<=65535 && candidate<start+100; candidate++)); do
+    rc=0
+    requirements_port "$candidate" || rc=$?
+    case "$rc" in
+      0) printf '%s\n' "$candidate"; return 0 ;;
+      1) ;;
+      *) return 2 ;;
+    esac
+  done
+  return 1
+}
+
 requirements_default_ports() {
   local port label rc
   for port in 80 443 8080 8081; do
@@ -125,7 +142,7 @@ requirements_default_ports() {
         if (( port == 80 || port == 443 )); then
           requirements_emit "$label" LISTENING 'Shared host port; service ownership not checked'
         else
-          requirements_emit "$label" BUSY 'TCP listener detected; choose another upstream'
+          requirements_emit "$label" BUSY 'TCP listener detected; installation will suggest a free port'
         fi ;;
       *) requirements_emit "$label" UNKNOWN 'Cannot inspect local TCP listeners' ;;
     esac

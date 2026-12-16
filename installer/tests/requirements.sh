@@ -53,6 +53,23 @@ assert_contains "$ports" $'HTTP port 80\tLISTENING\t'
 assert_contains "$ports" $'HTTPS port 443\tFREE\t'
 assert_contains "$ports" $'Dev upstream 8080\tFREE\t'
 assert_contains "$ports" $'Prod upstream 8081\tBUSY\t'
+[[ "$(requirements_find_free_port 8080)" == 8080 ]]
+[[ "$(requirements_find_free_port 8081)" == 8082 ]]
+if requirements_find_free_port 80; then exit 1; fi
+# Failure to inspect ports is not treated as availability.
+(
+  requirements_port() { return 2; }
+  rc=0
+  requirements_find_free_port 8080 || rc=$?
+  [[ "$rc" == 2 ]]
+)
+# An exhausted search has a defined limit and does not fabricate a port.
+(
+  requirements_port() { return 1; }
+  rc=0
+  requirements_find_free_port 8080 || rc=$?
+  [[ "$rc" == 1 ]]
+)
 docker_access_probe direct
 docker_compose_probe direct
 export FAKE_DOCKER_RESULT=denied

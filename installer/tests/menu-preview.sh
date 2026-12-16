@@ -20,7 +20,15 @@ fixture="$(mktemp -d)"
 trap 'rm -rf -- "$fixture"' EXIT
 mkdir "$fixture/bin"
 printf '#!/usr/bin/env bash\nprintf "1.2.3\\n"\n' > "$fixture/bin/docker"
-printf '#!/usr/bin/env bash\nexit 0\n' > "$fixture/bin/ss"
+cat > "$fixture/bin/ss" <<'STUB'
+#!/usr/bin/env bash
+# The last argument is the ss filter, e.g. sport = :8080.
+port="${*: -1}"
+port="${port##*:}"
+if [[ ":${FAKE_BUSY_PORTS:-}:" == *":$port:"* ]]; then
+  printf '%s\n' 'LISTEN 0 128 127.0.0.1:8080 0.0.0.0:*'
+fi
+STUB
 chmod +x "$fixture/bin/docker" "$fixture/bin/ss"
 export PATH="$fixture/bin:$PATH"
 printf -v input 'new\ndevelopment\n\n%s\n\n\ninstall\nback\n' "$fixture/dev"
@@ -39,6 +47,18 @@ assert_contains "$out" 'https://app.example.com (TLS configuration pending)'
 assert_contains "$out" '127.0.0.1:8081'
 assert_contains "$out" 'Instance configuration prepared.'
 [[ -f "$fixture/prod/instance.conf" ]]
+export FAKE_BUSY_PORTS=8080:8081
+printf -v input 'new\ndevelopment\n\n%s\n\n\ninstall\nback\n' "$fixture/dev-fallback"
+out="$(run_menu "$input")"
+assert_contains "$out" 'Local frontend upstream port [8082]'
+assert_contains "$out" 'Instance configuration prepared.'
+grep -qx 'FRONTEND_PORT=8082' "$fixture/dev-fallback/instance.conf"
+printf -v input 'new\nproduction\n\n%s\napp.example.com\n\ninstall\nback\n' "$fixture/prod-fallback"
+out="$(run_menu "$input")"
+assert_contains "$out" 'Local frontend upstream port [8082]'
+assert_contains "$out" 'Instance configuration prepared.'
+grep -qx 'FRONTEND_PORT=8082' "$fixture/prod-fallback/instance.conf"
+unset FAKE_BUSY_PORTS
 printf -v input 'new\ndevelopment\n\n%s\nhttps://bad.example\n\n\ncustom.localhost\n8090\nedit\n\n\n\n\nback\nback\n' "$fixture/edited"
 out="$(run_menu "$input")"
 assert_contains "$out" 'Enter a domain such as'

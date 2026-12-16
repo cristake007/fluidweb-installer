@@ -101,7 +101,7 @@ installation_prepare() {
   pause
 }
 
-new_installation() {
+new_installation_flow() {
   local mode name directory port domain url default_port choice previous_name default_directory error
   ui_screen 'New Installation / Environment' ''
   printf '%s\n\n' 'Select the environment to configure.'
@@ -114,7 +114,7 @@ new_installation() {
     production) mode=Production; name=fluidweb-prod; default_port=8081; domain='' ;;
   esac
   directory="/opt/fluidweb/$name"
-  port="$default_port"
+  port=''
   while true; do
     ui_screen "New Installation / $mode / Configuration" ''
     printf '%s\n\n' 'Press Enter to accept a default; type :back in any field to go back.'
@@ -139,10 +139,17 @@ new_installation() {
       continue
     fi
     domain="${domain,,}"
+    # Refresh the suggestion immediately before prompting, not from stale inventory.
+    if [[ -z "$port" ]] || ! requirements_port "$port"; then
+      if ! port="$(requirements_find_free_port "$default_port")"; then
+        port=''
+        echo_info 'No free upstream port could be verified automatically; enter a port manually.'
+      fi
+    fi
     ui_field port 'Local frontend upstream port' "$port" || return 0
     if [[ ! "$port" =~ ^[0-9]{1,5}$ ]] || (( 10#$port < 1024 || 10#$port > 65535 )); then
       echo_error 'Enter an upstream port between 1024 and 65535.'
-      port="$default_port"
+      port=''
       pause
       continue
     fi
@@ -172,6 +179,23 @@ new_installation() {
       install) installation_prepare "$mode" "$name" "$directory" "$domain" "$port"; return 0 ;;
     esac
   done
+}
+
+# Keep the root menu alive when the foreground installation flow receives SIGINT.
+# The child owns cancellation; only the parent owns the alternate screen.
+new_installation() {
+  local rc
+  trap ':' INT
+  (
+    set -e
+    trap - EXIT
+    trap 'exit 130' INT
+    new_installation_flow
+  )
+  rc=$?
+  trap 'exit 130' INT
+  if (( UI_ALTERNATE )); then printf '\033[0m\033[?25h'; fi
+  return "$rc"
 }
 
 show_requirement_rows() {
@@ -283,14 +307,30 @@ manage_installations() {
 }
 
 main() {
-  local choice
+  local choice rc installation_notice=''
   while true; do
     ui_screen 'Installation & Administration' ''
+    if [[ -n "$installation_notice" ]]; then
+      echo_info "$installation_notice"
+      printf '\n'
+      installation_notice=''
+    fi
     menu_select choice new \
       'new|New installation' 'manage|Manage installations' \
       'requirements|System requirements' 'diagnostics|Diagnostics' 'back|Exit' || return 0
     case "$choice" in
-      new) new_installation ;;
+      new)
+        # Capture child status without suppressing errexit inside the child.
+        set +e
+        new_installation
+        rc=$?
+        set -e
+        case "$rc" in
+          0) ;;
+          130) installation_notice='Installation canceled.' ;;
+          *) installation_notice="Installation interrupted (exit $rc)." ;;
+        esac
+        ;;
       manage) manage_installations ;;
       requirements) show_requirements ;;
       diagnostics) show_diagnostics ;;
