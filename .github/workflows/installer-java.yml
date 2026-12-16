@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Run existing installer regression tests
         run: |
-          for test in installer/tests/*.sh; do
+          for test in scripts/tests/*.sh; do
             case "$test" in */backend-docker.sh) continue;; esac
             bash "$test"
           done
@@ -26,7 +26,7 @@ jobs:
             # A separate root-owned test checkout; never change ownership of the runner repository.
             test_root="$(mktemp -d)"
             tar -C "$GITHUB_WORKSPACE" --exclude=.git -cf - . | sudo tar -C "$test_root" --no-same-owner -xf -
-            sudo bash "$test_root/installer/tests/backend-docker.sh" --disposable
+            sudo bash "$test_root/scripts/tests/backend-docker.sh" --disposable
           else
-            bash installer/tests/backend-docker.sh --disposable
+            bash scripts/tests/backend-docker.sh --disposable
           fi

@@ -125,7 +125,7 @@ uninstall_check_checkout() (
   unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE
   top="$(git -C "$root" rev-parse --show-toplevel)" || return 1
   [[ "$top" == "$root" ]] || return 1
-  git -C "$root" ls-files --error-unmatch install.sh installer/admin_menu.sh >/dev/null || return 1
+  git -C "$root" ls-files --error-unmatch install.sh scripts/admin_menu.sh >/dev/null || return 1
   worktrees="$(git -C "$root" worktree list --porcelain)" || return 1
   [[ "$(grep -c '^worktree ' <<< "$worktrees")" == 1 ]] || return 1
   uninstall_no_host_mounts "$root" || return 1

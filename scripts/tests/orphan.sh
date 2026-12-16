@@ -2,7 +2,7 @@
 # Mocked recovery safety ordering; never touch a real runtime or Docker.
 set -Eeuo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
-source "$ROOT/installer/lib/orphan.sh"
+source "$ROOT/scripts/lib/orphan.sh"
 fixture="$(mktemp -d)"
 trap 'rm -rf -- "$fixture"' EXIT
 directory="$fixture/missing"

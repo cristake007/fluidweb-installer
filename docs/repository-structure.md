@@ -16,7 +16,7 @@ FluidWeb/
 │           └── java/
 ├── frontend/                # workspace Angular CLI nativ
 │   └── src/
-├── installer/               # instalare și lifecycle, logică separată de UI
+├── scripts/               # instalare și lifecycle, logică separată de UI
 ├── docker/                  # Dockerfiles și configurații specifice mediilor
 ├── tests/                   # instalare, integrare transversală și end-to-end
 ├── docs/                    # contracte și decizii

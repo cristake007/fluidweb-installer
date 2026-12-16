@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
-source "$ROOT/installer/lib/docker.sh"
-source "$ROOT/installer/lib/requirements.sh"
-source "$ROOT/installer/lib/instance_config.sh"
+source "$ROOT/scripts/lib/docker.sh"
+source "$ROOT/scripts/lib/requirements.sh"
+source "$ROOT/scripts/lib/instance_config.sh"
 fixture="$(mktemp -d)"
 trap 'rm -rf -- "$fixture"' EXIT
 mkdir "$fixture/repo"

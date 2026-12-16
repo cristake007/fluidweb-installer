@@ -21,7 +21,7 @@ nginx_render() {
   fi
   sed -e "s/__ACCESS_RULES__/$access_rules/g" -e "s/__FLUIDWEB_INSTANCE__/$name/g" -e "s/__FLUIDWEB_DOMAIN__/$domain/g" \
       -e "s/__FRONTEND_PORT__/$frontend/g" -e "s/__BACKEND_PORT__/$backend/g" \
-      "$root/installer/templates/nginx/fluidweb.conf.template"
+      "$root/scripts/templates/nginx/fluidweb.conf.template"
 }
 
 nginx_reload() {

@@ -2,9 +2,9 @@
 # Offline application checkout and update scope contract.
 set -Eeuo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
-source "$ROOT/installer/lib/progress.sh"
-source "$ROOT/installer/lib/application.sh"
-source "$ROOT/installer/lib/update.sh"
+source "$ROOT/scripts/lib/progress.sh"
+source "$ROOT/scripts/lib/application.sh"
+source "$ROOT/scripts/lib/update.sh"
 fixture="$(mktemp -d)"
 trap 'rm -rf -- "$fixture"' EXIT
 directory="$fixture/fluidweb-dev"

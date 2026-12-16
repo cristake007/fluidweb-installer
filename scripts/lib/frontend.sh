@@ -58,7 +58,7 @@ frontend_install() (
     [[ ! -e "$directory/$file" && ! -L "$directory/$file" ]] || { echo 'Frontend files already exist; use Clean reinstall.' >&2; return 1; }
   done
   (set -C
-    cat "$installer_root/installer/templates/compose/frontend.yaml" > "$directory/compose.frontend.yaml" &&
+    cat "$installer_root/scripts/templates/compose/frontend.yaml" > "$directory/compose.frontend.yaml" &&
     printf "FLUIDWEB_FRONTEND_ROOT='%s'\nFLUIDWEB_FRONTEND_DOMAIN=%s\nFLUIDWEB_FRONTEND_PORT=%s\n" "$root" "$domain" "$port" > "$directory/frontend.env" &&
     : > "$log"
   ) || return 1

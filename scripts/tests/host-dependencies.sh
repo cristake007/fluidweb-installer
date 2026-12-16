@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
-source "$ROOT/installer/lib/docker.sh"
-source "$ROOT/installer/lib/requirements.sh"
-source "$ROOT/installer/lib/host_dependencies.sh"
+source "$ROOT/scripts/lib/docker.sh"
+source "$ROOT/scripts/lib/requirements.sh"
+source "$ROOT/scripts/lib/host_dependencies.sh"
 host_dependencies_version_at_least 24.0.0 24 0
 host_dependencies_version_at_least v5.8.1 2 24
 host_dependencies_version_at_least 2.24.0 2 24

@@ -92,7 +92,7 @@ backend_install() (
   else
     mkdir -m 755 -- "$path" || return 1
   fi
-  (set -C; cat "$installer_root/installer/templates/compose/backend.yaml" > "$directory/compose.backend.yaml" &&
+  (set -C; cat "$installer_root/scripts/templates/compose/backend.yaml" > "$directory/compose.backend.yaml" &&
     printf "FLUIDWEB_BACKEND_SOURCE='%s/backend'\nFLUIDWEB_BACKEND_BUILD='%s/docker/backend'\nFLUIDWEB_BACKEND_UID=%s\nFLUIDWEB_BACKEND_GID=%s\nFLUIDWEB_BACKEND_PORT=%s\n" \
       "$root" "$root" "$uid" "$gid" "$port" > "$directory/backend.env" &&
     : > "$log") || return 1

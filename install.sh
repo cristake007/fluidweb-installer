@@ -1,4 +1,4 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-exec bash "$ROOT/installer/admin_menu.sh" "$@"
+exec bash "$ROOT/scripts/admin_menu.sh" "$@"

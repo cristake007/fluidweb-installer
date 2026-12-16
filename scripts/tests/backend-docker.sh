@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # Explicit real-Docker test. Creates one uniquely named disposable instance only.
 set -Eeuo pipefail
-[[ "${1:-}" == --disposable ]] || { echo 'Usage: bash installer/tests/backend-docker.sh --disposable' >&2; exit 2; }
+[[ "${1:-}" == --disposable ]] || { echo 'Usage: bash scripts/tests/backend-docker.sh --disposable' >&2; exit 2; }
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
-source "$ROOT/installer/lib/docker.sh"
-source "$ROOT/installer/lib/requirements.sh"
-source "$ROOT/installer/lib/instance_config.sh"
-source "$ROOT/installer/lib/database.sh"
-source "$ROOT/installer/lib/application.sh"
-source "$ROOT/installer/lib/backend.sh"
-source "$ROOT/installer/lib/reinstall.sh"
+source "$ROOT/scripts/lib/docker.sh"
+source "$ROOT/scripts/lib/requirements.sh"
+source "$ROOT/scripts/lib/instance_config.sh"
+source "$ROOT/scripts/lib/database.sh"
+source "$ROOT/scripts/lib/application.sh"
+source "$ROOT/scripts/lib/backend.sh"
+source "$ROOT/scripts/lib/reinstall.sh"
 fixture="$(mktemp -d)"
 name="fw-test-$(id -u)-$$"
 runtime="$fixture/$name"

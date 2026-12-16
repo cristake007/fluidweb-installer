@@ -45,7 +45,7 @@ orphan_nginx_snapshot() {
   if instance_is_local_host "$domain"; then access_rules='allow 127.0.0.1; allow ::1; deny all;'; fi
   sed -e "s/__ACCESS_RULES__/$access_rules/g" -e "s/__FLUIDWEB_INSTANCE__/$name/g" -e "s/__FLUIDWEB_DOMAIN__/$domain/g" \
       -e "s/__FRONTEND_PORT__/$frontend/g" -e "s/__BACKEND_PORT__/$backend/g" \
-      "$root/installer/templates/nginx/fluidweb.conf.template" > "$snapshot/nginx.conf" || return 1
+      "$root/scripts/templates/nginx/fluidweb.conf.template" > "$snapshot/nginx.conf" || return 1
   cmp -s -- "$file" "$snapshot/nginx.conf" || {
     echo 'Existing Nginx configuration is not the recognized managed template.' >&2; return 1;
   }

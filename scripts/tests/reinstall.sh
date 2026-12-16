@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
-source "$ROOT/installer/lib/docker.sh"
-source "$ROOT/installer/lib/requirements.sh"
-source "$ROOT/installer/lib/instance_config.sh"
-source "$ROOT/installer/lib/database.sh"
-source "$ROOT/installer/lib/reinstall.sh"
+source "$ROOT/scripts/lib/docker.sh"
+source "$ROOT/scripts/lib/requirements.sh"
+source "$ROOT/scripts/lib/instance_config.sh"
+source "$ROOT/scripts/lib/database.sh"
+source "$ROOT/scripts/lib/reinstall.sh"
 fixture="$(mktemp -d)"
 trap 'rm -rf -- "$fixture"' EXIT
 mkdir "$fixture/bin"
-cp "$ROOT/installer/tests/fixtures/docker-stub.sh" "$fixture/bin/docker"
+cp "$ROOT/scripts/tests/fixtures/docker-stub.sh" "$fixture/bin/docker"
 chmod +x "$fixture/bin/docker"
 export PATH="$fixture/bin:$PATH"
 requirements_port() { return 0; }

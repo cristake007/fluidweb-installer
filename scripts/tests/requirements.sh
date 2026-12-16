@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
-source "$ROOT/installer/lib/docker.sh"
-source "$ROOT/installer/lib/requirements.sh"
+source "$ROOT/scripts/lib/docker.sh"
+source "$ROOT/scripts/lib/requirements.sh"
 assert_contains() {
   [[ "$1" == *"$2"* ]] || { printf 'Missing output: %s\n' "$2" >&2; exit 1; }
 }

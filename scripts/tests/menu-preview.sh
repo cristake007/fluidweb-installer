@@ -2,7 +2,7 @@
 set -Eeuo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 # Check every sourced installer script, including newly added pages/libraries.
-for file in "$ROOT/install.sh" "$ROOT/installer/admin_menu.sh" "$ROOT"/installer/menus/*.sh "$ROOT"/installer/lib/*.sh; do
+for file in "$ROOT/install.sh" "$ROOT/scripts/admin_menu.sh" "$ROOT"/scripts/menus/*.sh "$ROOT"/scripts/lib/*.sh; do
   bash -n "$file"
 done
 assert_contains() {
@@ -20,7 +20,7 @@ assert_absent "$out" 'Up/Down: Navigate'
 fixture="$(mktemp -d)"
 trap 'rm -rf -- "$fixture"' EXIT
 mkdir "$fixture/bin"
-cp "$ROOT/installer/tests/fixtures/docker-stub.sh" "$fixture/bin/docker"
+cp "$ROOT/scripts/tests/fixtures/docker-stub.sh" "$fixture/bin/docker"
 cat > "$fixture/bin/ss" <<'STUB'
 #!/usr/bin/env bash
 # The last argument is the ss filter, e.g. sport = :8080.
@@ -39,7 +39,7 @@ export PATH="$fixture/bin:$PATH"
 # Java backend provisioning uses a disposable workspace, never the real repository.
 mkdir -p "$fixture/repository/backend" "$fixture/repository/docker/backend"
 cp "$ROOT/install.sh" "$ROOT/compose.yaml" "$fixture/repository/"
-cp -a "$ROOT/installer" "$fixture/repository/"
+cp -a "$ROOT/scripts" "$fixture/repository/"
 cp -a "$ROOT/backend/pom.xml" "$ROOT/backend/src" "$fixture/repository/backend/"
 cp "$ROOT/docker/backend/Dockerfile" "$ROOT/docker/backend/entrypoint.sh" "$fixture/repository/docker/backend/"
 ROOT="$fixture/repository"
@@ -110,7 +110,7 @@ assert_contains "$out" 'Invalid action'
 out="$(run_menu '')"
 assert_contains "$out" 'Installation & Administration'
 # Validate the actual terminal key decoder using byte sequences.
-source "$ROOT/installer/lib/ui.sh"
+source "$ROOT/scripts/lib/ui.sh"
 [[ "$(printf '\033[A' | ui_read_key)" == up ]]
 [[ "$(printf '\033[B' | ui_read_key)" == down ]]
 [[ "$(printf '\033OA' | ui_read_key)" == up ]]
@@ -119,7 +119,7 @@ source "$ROOT/installer/lib/ui.sh"
 [[ "$(printf '\033' | ui_read_key)" == back ]]
 [[ "$(printf '1' | ui_read_key)" == ignore ]]
 # Exercise the interactive selector using actual escape bytes, without a TTY.
-source "$ROOT/installer/lib/log.sh"
+source "$ROOT/scripts/lib/log.sh"
 selector_output() (
   UI_ALTERNATE=1
   menu_select picked first 'first|First option' 'second|Second option' 'back|Back'

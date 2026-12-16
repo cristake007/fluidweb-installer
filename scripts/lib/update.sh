@@ -105,8 +105,8 @@ update_app_preflight() {
      "$(instance_conf_value "$directory/frontend.env" FLUIDWEB_FRONTEND_ROOT)" == "'$root'" ]] || {
     echo 'Runtime is not bound to this checkout.' >&2; return 1;
   }
-  cmp -s -- "$installer_root/installer/templates/compose/backend.yaml" "$directory/compose.backend.yaml" &&
-    cmp -s -- "$installer_root/installer/templates/compose/frontend.yaml" "$directory/compose.frontend.yaml" &&
+  cmp -s -- "$installer_root/scripts/templates/compose/backend.yaml" "$directory/compose.backend.yaml" &&
+    cmp -s -- "$installer_root/scripts/templates/compose/frontend.yaml" "$directory/compose.frontend.yaml" &&
     update_check_health "$name" "$directory"
 }
 

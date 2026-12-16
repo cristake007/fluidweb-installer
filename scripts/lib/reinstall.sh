@@ -64,13 +64,13 @@ reinstall_check_runtime() (
     fi
   done
   if [[ -f "$directory/compose.backend.yaml" ]]; then
-    cmp -s "$root/installer/templates/compose/backend.yaml" "$directory/compose.backend.yaml" ||
-      cmp -s "$root/installer/templates/compose/legacy/php-backend.yaml" "$directory/compose.backend.yaml" || return 1
+    cmp -s "$root/scripts/templates/compose/backend.yaml" "$directory/compose.backend.yaml" ||
+      cmp -s "$root/scripts/templates/compose/legacy/php-backend.yaml" "$directory/compose.backend.yaml" || return 1
   elif [[ -e "$directory/backend.log" || -e "$directory/backend.ready" ]]; then
     return 1
   fi
   if [[ -f "$directory/compose.frontend.yaml" ]]; then
-    cmp -s "$root/installer/templates/compose/frontend.yaml" "$directory/compose.frontend.yaml" || return 1
+    cmp -s "$root/scripts/templates/compose/frontend.yaml" "$directory/compose.frontend.yaml" || return 1
   elif [[ -e "$directory/frontend.log" || -e "$directory/frontend.ready" ]]; then
     return 1
   fi
