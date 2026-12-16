@@ -19,6 +19,7 @@
   frontend_install() { stage frontend "$@"; }
   production_install() { stage production "$@"; }
   nginx_install() { stage nginx "$@"; }
+  platform_production_health_check() { stage production_health "$@"; }
   platform_health_check() { stage health "$@"; }
   # A separate empty slot per scenario, using real local metadata preparation.
   for failed_stage in none source database backend frontend nginx health; do
@@ -41,11 +42,18 @@
   done
   out="$(installation_prepare Production team-prod "$fixture/team-prod" app.example.com 8121)"
   assert_contains "$out" 'ALPHA APPLICATION READY'
-  assert_contains "$out" 'http://127.0.0.1:8121'
+  assert_contains "$out" 'http://app.example.com'
   grep -Fxq "production team-prod $fixture/team-prod $SCRIPT_DIR/.. ui_progress_report" "$fixture/stages"
+  grep -Fxq "nginx team-prod $fixture/team-prod $SCRIPT_DIR/.. ui_progress_report" "$fixture/stages"
+  grep -Fxq "production_health team-prod $fixture/team-prod $SCRIPT_DIR/.. ui_progress_report" "$fixture/stages"
   out="$(failed_stage=production installation_prepare Production team-prod-fail "$fixture/team-prod-fail" app.example.com 8122)"
   assert_contains "$out" 'Failed stage production'
   assert_absent "$out" 'ALPHA APPLICATION READY'
+  for failed_stage in nginx production_health; do
+    out="$(installation_prepare Production "prod-$failed_stage" "$fixture/prod-$failed_stage" app.example.com 8123)"
+    assert_contains "$out" "Failed stage $failed_stage"
+    assert_absent "$out" 'ALPHA APPLICATION READY'
+  done
   rc=0
   out="$(PACKAGE_PLAN=nginx prepare_host_dependencies Development <<< back)" || rc=$?
   [[ "$rc" == 130 ]]

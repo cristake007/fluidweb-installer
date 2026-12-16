@@ -38,10 +38,11 @@ health_production_frontend_http() {
 }
 
 health_nginx_vhost() {
-  local name="$1" directory="$2" file="/etc/nginx/conf.d/fluidweb-$1.conf"
+  local name="$1" directory="$2" file="/etc/nginx/conf.d/fluidweb-$1.conf" environment
   [[ -f "$file" && ! -L "$file" && "$(stat -c %u -- "$file")" == 0 &&
      -f "$directory/nginx.conf" && ! -L "$directory/nginx.conf" && -O "$directory/nginx.conf" ]] || return 1
-  [[ "$(head -n 1 -- "$file")" == "# Managed FluidWeb Development instance: $name" ]] || return 1
+  environment="$(instance_conf_value "$directory/instance.conf" ENVIRONMENT)" || return 1
+  [[ "$(head -n 1 -- "$file")" == "# Managed FluidWeb $environment instance: $name" ]] || return 1
   cmp -s -- "$file" "$directory/nginx.conf"
 }
 

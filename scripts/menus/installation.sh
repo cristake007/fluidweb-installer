@@ -104,9 +104,7 @@ installation_prepare() {
     pause; return 0
   fi
   purpose='runtime preparation and registration'
-  if [[ "$mode" == Development ]]; then
-    purpose+=' and Nginx'
-  fi
+  purpose+=' and Nginx'
   if ! select_docker_access "$purpose" "$dependency_approval"; then pause; return 0; fi
   if ! error="$(host_dependencies_validate "$mode" "$DOCKER_ACCESS" 2>&1)"; then
     echo_error "$error"; pause; return 0
@@ -123,7 +121,7 @@ installation_prepare() {
     echo_error 'Runtime directory preparation failed.'; pause; return 0
   fi
   if [[ "$mode" == Production ]]; then
-    stages=('Linux / upstream validation' 'Host Dependencies' 'Docker daemon access' 'Instance configuration' 'Database' 'Alpha release image and HTTP/JDBC')
+    stages=('Linux / upstream validation' 'Host Dependencies' 'Docker daemon access' 'Instance configuration' 'Database' 'Alpha release image and HTTP/JDBC' 'Nginx HTTP virtual host' 'HTTP application checks')
   fi
   # All interactive prompts occur before progress begins, preserving row positions.
   ui_progress_init "${stages[@]}"
@@ -161,6 +159,19 @@ installation_prepare() {
       ui_progress_update 5 RUNNING
       if ui_progress_capture error 5 production_install "$name" "$directory" "$SCRIPT_DIR/.."; then
         ui_progress_update 5 OK
+        local production_row=6 operation
+        for operation in nginx_install platform_production_health_check; do
+          ui_progress_update "$production_row" RUNNING
+          if ui_progress_capture error "$production_row" "$operation" "$name" "$directory" "$SCRIPT_DIR/.."; then
+            ui_progress_update "$production_row" OK
+          else
+            ui_progress_update "$production_row" FAILED
+            ui_progress_end
+            echo_error "${error:-Production HTTP routing failed. Runtime and database were preserved.}"
+            printf '\n'; pause; return 0
+          fi
+          production_row=$((production_row + 1))
+        done
         ui_progress_end
         show_installation_summary "$name" "$directory" Production
       else
@@ -206,6 +217,8 @@ show_installation_summary() {
   printf '  %-20s %s\n' 'Configuration:' "$directory/instance.conf" 'Database:' "$directory/database.log"
   if [[ "$mode" == Development ]]; then
     printf '  %-20s %s\n' 'Backend:' "$directory/backend.log" 'Frontend:' "$directory/frontend.log" 'Nginx:' "$directory/nginx.log"
+  else
+    printf '  %-20s %s\n' 'Application:' "$directory/production.log" 'Nginx:' "$directory/nginx.log"
   fi
 
   printf '\n%b%s%b\n' "$UI_BOLD" 'Next steps' "$NC"
@@ -216,9 +229,11 @@ show_installation_summary() {
     fi
     printf '  %b%s%b\n' "$YELLOW" 'Application schema is not initialized yet.' "$NC"
   else
-    printf '  %-20s %s\n' 'Local application:' "http://127.0.0.1:$(instance_conf_value "$directory/instance.conf" FRONTEND_PORT)"
+    domain="$(instance_conf_value "$directory/instance.conf" DOMAIN)" || return 1
+    printf '  %-20s %s\n' 'Application URL:' "http://$domain"
     printf '  %-20s %s\n' 'Release image:' 'ghcr.io/cristake007/fluidweb:v1.0-alpha (digest pinned)'
-    printf '  %b%s%b\n' "$YELLOW" 'Alpha infrastructure only. Public TLS routing and application setup are not available yet.' "$NC"
+    printf '  %b%s%b\n' "$YELLOW" 'Public HTTP is active. Configure HTTPS on an external reverse proxy before handling sensitive traffic.' "$NC"
+    printf '  %b%s%b\n' "$YELLOW" 'Application schema and administrator setup are not available yet.' "$NC"
   fi
   printf '\n%b%s%b\n' "$CYAN" '------------------------------------------------------------' "$NC"
 }

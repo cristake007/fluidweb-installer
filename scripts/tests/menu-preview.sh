@@ -25,7 +25,7 @@ printf -v input 'production\n\n%s\napp.example.com\n8092\ninstall\n' "$prod"
 out="$(screen_case 'Production / editable runtime, domain and port' "$input" new_installation_flow)"
 assert_contains "$out" 'Production domain ['
 assert_contains "$out" 'Local frontend upstream port ['
-assert_contains "$out" 'http://127.0.0.1:8092 (local alpha access)'
+assert_contains "$out" 'http://app.example.com'
 assert_contains "$out" "INSTALL_ARGS:Production|fluidweb-prod|$prod|app.example.com|8092"
 
 printf -v input 'development\n\n%s\nlocal\n80\n\n\nlocal\n8093\nedit\n\n\nlocal\n8094\ninstall\n' "$dev"

@@ -24,6 +24,17 @@ nginx_render() {
       "$root/scripts/templates/nginx/fluidweb.conf.template"
 }
 
+nginx_render_production() {
+  local name="$1" directory="$2" root="$3" domain port
+  [[ "$name" =~ ^[a-z][a-z0-9_-]{1,62}$ ]] || return 1
+  domain="$(instance_conf_value "$directory/instance.conf" DOMAIN)" || return 1
+  valid_domain "$domain" || return 1
+  port="$(instance_conf_value "$directory/instance.conf" FRONTEND_PORT)" || return 1
+  [[ "$port" =~ ^[1-9][0-9]{0,4}$ ]] && (( port >= 1024 && port <= 65535 )) || return 1
+  sed -e "s|__FLUIDWEB_INSTANCE__|$name|g" -e "s|__FLUIDWEB_DOMAIN__|$domain|g" \
+      -e "s|__FRONTEND_PORT__|$port|g" "$root/scripts/templates/nginx/fluidweb-production.conf.template"
+}
+
 nginx_reload() {
   if host_dependencies_root /usr/bin/systemctl is-active --quiet nginx; then
     host_dependencies_root /usr/bin/systemctl reload nginx
@@ -34,9 +45,14 @@ nginx_reload() {
 
 nginx_install() (
   umask 077
-  local name="$1" directory="$2" root="$3" callback="${4:-}" binary file candidate log previous=0 result
+  local name="$1" directory="$2" root="$3" callback="${4:-}" binary file candidate log previous=0 result mode marker
   [[ "$name" =~ ^[a-z][a-z0-9_-]{1,62}$ ]] || return 1
-  [[ "$(cat "$directory/frontend.ready" 2>/dev/null)" == FRONTEND_STATE=ready ]] || return 1
+  mode="$(instance_conf_value "$directory/instance.conf" ENVIRONMENT)" || return 1
+  case "$mode" in
+    Development) marker="$directory/frontend.ready"; [[ "$(cat "$marker" 2>/dev/null)" == FRONTEND_STATE=ready ]] || return 1 ;;
+    Production) marker="$directory/production.ready"; [[ "$(cat "$marker" 2>/dev/null)" == PRODUCTION_STATE=ready ]] || return 1 ;;
+    *) return 1 ;;
+  esac
   binary="$(host_dependencies_nginx)" || return 1
   file="/etc/nginx/conf.d/fluidweb-$name.conf"
   log="$directory/nginx.log"
@@ -44,7 +60,11 @@ nginx_install() (
   [[ ! -L "$directory/nginx.conf" && ( ! -e "$directory/nginx.conf" || ( -f "$directory/nginx.conf" && -O "$directory/nginx.conf" ) ) ]] || return 1
   candidate="$(mktemp "$directory/nginx-candidate.XXXXXXXX")" || return 1
   trap 'rm -f -- "$candidate"' EXIT
-  nginx_render "$name" "$directory" "$root" > "$candidate" || return 1
+  if [[ "$mode" == Production ]]; then
+    nginx_render_production "$name" "$directory" "$root" > "$candidate" || return 1
+  else
+    nginx_render "$name" "$directory" "$root" > "$candidate" || return 1
+  fi
   [[ -d /etc/nginx/conf.d && ! -L /etc/nginx/conf.d ]] || { echo 'Nginx conf.d directory is unavailable.' >&2; return 1; }
   if [[ -e "$file" || -L "$file" ]]; then
     [[ -f "$file" && ! -L "$file" && "$(stat -c %u -- "$file")" == 0 && -f "$directory/nginx.conf" && ! -L "$directory/nginx.conf" && -O "$directory/nginx.conf" ]] &&
@@ -113,3 +133,24 @@ platform_health_check() (
   nginx_http_check "$domain" /api/health/ready api >/dev/null 2>&1 || { echo 'Backend readiness not reachable through host Nginx.' >&2; return 1; }
   operation_progress "$callback" 2 2
 )
+
+platform_production_health_check() (
+  local name="$1" directory="$2" root="$3" callback="${4:-}" domain
+  domain="$(instance_conf_value "$directory/instance.conf" DOMAIN)" || return 1
+  nginx_production_http_check "$domain" / angular || { echo 'Angular page is not reachable through host Nginx.' >&2; return 1; }
+  operation_progress "$callback" 1 2
+  nginx_production_http_check "$domain" /api/health/ready api || { echo 'Java/JDBC readiness is not reachable through host Nginx.' >&2; return 1; }
+  operation_progress "$callback" 2 2
+)
+
+# Reuse the already-pulled release image for host routing checks.
+nginx_production_http_check() {
+  local domain="$1" path="$2" kind="$3" response
+  valid_domain "$domain" || return 1
+  case "$path:$kind" in /:angular|/api/health/ready:api) ;; *) return 1 ;; esac
+  response="$(docker_install_command "$DOCKER_ACCESS" run --rm --pull never --network host \
+    --entrypoint curl "$PRODUCTION_IMAGE" --noproxy '*' -fsS --max-time 10 \
+    -H "Host: $domain" "http://127.0.0.1$path" 2>/dev/null)" || return 1
+  if [[ "$kind" == angular ]]; then [[ "$response" == *'<app-root'* ]];
+  else [[ "$response" == '{"status":"UP"}' ]]; fi
+}

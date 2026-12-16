@@ -31,6 +31,8 @@ instance_slot_register() { return 0; }
 database_check_project() { return 0; }
 database_install() { return 0; }
 production_install() { return 0; }
+nginx_install() { return 0; }
+platform_production_health_check() { return 0; }
 mktemp() { command mktemp "$fixture/package.XXXXXXXX"; }
 installation_prepare Production terminal-prod "$fixture/terminal-prod" app.example.com 8124
 ui_end

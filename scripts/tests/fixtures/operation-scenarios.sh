@@ -73,4 +73,11 @@
   out="$(screen_case 'Health / failed SQL probe' $'back\n' instance_health_action fluidweb-dev "$dev" Development)"
   assert_contains "$out" 'Health check: FAILED'
   assert_contains "$out" 'Connection, login or role check failed'
+  health_database_query() { return 0; }
+  lifecycle_verified_ids() { printf 'db|application|\n'; }
+  health_production_frontend_http() { return 0; }
+  nginx_production_http_check() { return 0; }
+  out="$(screen_case 'Health / healthy Production HTTP routing' $'back\n' instance_health_action fluidweb-prod "$prod" Production)"
+  assert_contains "$out" 'Health check: PASSED'
+  assert_contains "$out" 'http://app.example.com'
 )

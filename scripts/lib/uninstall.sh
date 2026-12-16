@@ -31,12 +31,13 @@ uninstall_no_other_container_mounts() {
 }
 
 uninstall_check_nginx() {
-  local name="$1" directory="$2" file="/etc/nginx/conf.d/fluidweb-$1.conf" binary
+  local name="$1" directory="$2" file="/etc/nginx/conf.d/fluidweb-$1.conf" binary environment
   [[ -e "$file" || -L "$file" ]] || return 0
   [[ -d /etc/nginx/conf.d && ! -L /etc/nginx/conf.d && -f "$file" && ! -L "$file" &&
      "$(stat -c %u -- "$file")" == 0 &&
      -f "$directory/nginx.conf" && ! -L "$directory/nginx.conf" && -O "$directory/nginx.conf" ]] || return 1
-  [[ "$(head -n 1 -- "$file")" == "# Managed FluidWeb Development instance: $name" ]] || return 1
+  environment="$(instance_conf_value "$directory/instance.conf" ENVIRONMENT)" || return 1
+  [[ "$(head -n 1 -- "$file")" == "# Managed FluidWeb $environment instance: $name" ]] || return 1
   cmp -s -- "$file" "$directory/nginx.conf" || return 1
   binary="$(host_dependencies_nginx)" || return 1
   host_dependencies_root "$binary" -t >/dev/null 2>&1

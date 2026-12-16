@@ -90,15 +90,18 @@ new_installation_flow() {
     if [[ "$mode" == Development ]]; then
       url="http://$domain"
     else
-      url="http://127.0.0.1:$port (local alpha access)"
+      url="http://$domain"
     fi
     ui_screen "New Installation / $mode / Review" ''
     printf '%-22s %s\n' 'Environment:' "$mode" 'Instance:' "$name" \
       'Runtime directory:' "$directory" 'Access mode:' "$access_mode" 'Address:' "$domain" \
       'Frontend upstream:' "127.0.0.1:$port" 'Application URL:' "$url" \
-      'Reverse proxy:' "$([[ "$mode" == Production ]] && printf '%s' 'Pending public TLS' || printf '%s' 'Nginx (host)')" \
+      'Reverse proxy:' "$([[ "$mode" == Production ]] && printf '%s' 'Nginx (host, HTTP)' || printf '%s' 'Nginx (host)')" \
       'Database:' 'PostgreSQL 18.7 (internal)' \
       'Backend:' 'Java / Open Liberty' 'Frontend:' "$([[ "$mode" == Production ]] && printf '%s' 'Angular alpha shell in release image' || printf '%s' 'Angular CLI (default welcome page)')"
+    if [[ "$mode" == Production ]]; then
+      echo_info 'Public HTTP is configured here. Configure HTTPS on an external reverse proxy.'
+    fi
     if [[ "$access_mode" == public ]]; then
       echo_info 'Public Development HTTP: allow port 80 in the firewall only for intended testers.'
     fi

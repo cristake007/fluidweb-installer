@@ -113,6 +113,22 @@ health_run_report() {
       health_probe 'HTTP readiness' 'Java / JDBC connection verified' 'Readiness endpoint unavailable or DOWN' health_backend_http "$backend" ready
       health_probe 'Angular shell' 'Application entry page returned HTTP 200' 'Application entry page unavailable' health_production_frontend_http "$backend"
     fi
+    if [[ -n "$backend" ]]; then
+      printf '\n%b%s%b\n' "$UI_BOLD" 'Nginx / public HTTP' "$NC"
+      health_probe 'Nginx service' 'Host service active' 'Host service inactive or status unavailable' systemctl is-active --quiet nginx
+      if health_nginx_config_exists "$name"; then
+        health_probe 'Instance virtual host' 'Matches saved instance configuration' 'Missing, changed or unverifiable vhost' health_nginx_vhost "$name" "$directory"
+      else
+        health_row 'Instance virtual host' FAILED 'Vhost not provisioned'
+      fi
+      if domain="$(instance_conf_value "$directory/instance.conf" DOMAIN 2>/dev/null)" && valid_domain "$domain"; then
+        health_probe 'Angular routing' 'Nginx returned Angular entry page' 'HTTP routing to Angular failed' nginx_production_http_check "$domain" / angular
+        health_probe 'API routing' 'Nginx returned Java/JDBC readiness UP' 'HTTP routing to ready API failed' nginx_production_http_check "$domain" /api/health/ready api
+        printf '\n  %-25s %s\n' 'Application URL:' "http://$domain"
+      else
+        health_row 'Application address' FAILED 'Missing or invalid domain'
+      fi
+    fi
   fi
 
   printf '\n%b%s%b\n' "$CYAN" '------------------------------------------------------------' "$NC"
