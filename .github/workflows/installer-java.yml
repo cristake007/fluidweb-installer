@@ -1,11 +1,23 @@
 name: Installer Java foundation
 on:
-  # Temporarily manual only while the installer is under active development.
+  push:
+    branches: [dev]
+  pull_request:
+    branches: [dev, main]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
+  screen-contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Installer screen contracts (no Docker or sudo)
+        run: bash scripts/tests/menu-preview.sh
   installer:
+    if: github.event_name == 'workflow_dispatch'
+    needs: screen-contracts
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
