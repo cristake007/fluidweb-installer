@@ -27,7 +27,7 @@ clean_reinstall_action() {
   if error="$(database_reinstall "$name" "$directory" "$root" "$confirmation" 2>&1)"; then
     ui_progress_update 0 OK
     ui_progress_update 1 RUNNING
-    if error="$(backend_install "$name" "$directory" "$root" 2>&1)"; then
+    if ui_progress_capture error 1 backend_install "$name" "$directory" "$root"; then
       ui_progress_update 1 OK
       ui_progress_end
       echo_success 'Development PostgreSQL and backend are ready.'

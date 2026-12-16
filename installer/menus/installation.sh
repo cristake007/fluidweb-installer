@@ -127,7 +127,7 @@ installation_prepare() {
     ui_progress_update 4 OK
     if [[ "$mode" == Development ]]; then
       ui_progress_update 5 RUNNING
-      if error="$(backend_install "$name" "$directory" "$SCRIPT_DIR/.." 2>&1)"; then
+      if ui_progress_capture error 5 backend_install "$name" "$directory" "$SCRIPT_DIR/.."; then
         ui_progress_update 5 OK
         ui_progress_end
         printf '\n'

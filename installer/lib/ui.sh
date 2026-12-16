@@ -242,11 +242,11 @@ UI_PROGRESS_INLINE=0
 UI_PROGRESS_WIDTH=60
 
 ui_progress_row() {
-  local _p_result="$1" _p_label="$2" _p_state="$3"
+  local _p_result="$1" _p_label="$2" _p_state="$3" _p_display="$3"
   local _p_color='' _p_dots='' _p_available _p_count
   case "$_p_state" in
     WAITING) ;;
-    RUNNING) _p_color="$YELLOW" ;;
+    RUNNING) _p_color="$YELLOW"; if [[ -n "${4:-}" ]]; then _p_display="$4%"; fi ;;
     OK) _p_color="$GREEN" ;;
     FAILED) _p_color="$RED" ;;
     *) return 2 ;;
@@ -259,7 +259,7 @@ ui_progress_row() {
   printf -v _p_dots '%*s' "$_p_count" ''
   _p_dots="${_p_dots// /.}"
   printf -v "$_p_result" '%s %s %b%b%-11s%b' \
-    "$_p_label" "$_p_dots" "$_p_color" "$UI_BOLD" "[ $_p_state ]" "$NC"
+    "$_p_label" "$_p_dots" "$_p_color" "$UI_BOLD" "[ $_p_display ]" "$NC"
 }
 
 ui_progress_init() {
@@ -312,6 +312,37 @@ ui_progress_update() {
     printf '%s\n' "$_p_line"
   fi
   ui_session_panel_draw
+}
+
+# Report completed milestones in the current running row without adding rows
+# or mixing terminal control sequences into captured diagnostic output.
+ui_progress_percent() {
+  local _p_index="$1" _p_percent="$2" _p_line _p_offset
+  [[ "$_p_index" =~ ^(0|[1-9][0-9]*)$ && "$_p_percent" =~ ^(0|[1-9][0-9]?|100)$ ]] || return 2
+  (( _p_index < ${#UI_PROGRESS_LABELS[@]} )) || return 2
+  [[ "${UI_PROGRESS_STATES[_p_index]}" == RUNNING ]] || return 2
+  ui_progress_row _p_line "${UI_PROGRESS_LABELS[_p_index]}" RUNNING "$_p_percent"
+  if (( UI_PROGRESS_INLINE )); then
+    _p_offset=$(( ${#UI_PROGRESS_LABELS[@]} - _p_index ))
+    printf '\033[%dA\r%s\033[%dB\r' "$_p_offset" "$_p_line" "$_p_offset"
+  else
+    printf '%s\n' "$_p_line"
+  fi
+}
+
+# The operation receives an optional milestone callback as its last argument.
+# Bash dynamic scope carries the row index into its command substitution.
+# FD 3 preserves the original display while stdout/stderr are captured.
+ui_progress_report() {
+  ui_progress_percent "$_ui_capture_index" "$1" >&3
+}
+
+ui_progress_capture() {
+  local _ui_capture_result="$1" _ui_capture_index="$2" _ui_capture_output _ui_capture_rc=0
+  shift 2
+  { _ui_capture_output="$("$@" ui_progress_report 2>&1)" || _ui_capture_rc=$?; } 3>&1
+  printf -v "$_ui_capture_result" '%s' "$_ui_capture_output"
+  return "$_ui_capture_rc"
 }
 
 ui_progress_end() {
