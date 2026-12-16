@@ -1,26 +1,11 @@
 #!/usr/bin/env bash
 # Development updates: fast-forward only; existing topology, no schema migration.
-update_git() (
-  local root="$1"; shift
-  unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
-  git -C "$root" --no-pager "$@"
-)
+update_git() {
+  application_git "$@"
+}
 
 update_checkout_valid() {
-  local root="$1" remote
-  [[ -d "$root" && ! -L "$root" && -O "$root" &&
-     "$(realpath -e -- "$root")" == "$root" &&
-     -d "$root/.git" && ! -L "$root/.git" && -O "$root/.git" ]] || return 1
-  [[ "$(update_git "$root" rev-parse --show-toplevel)" == "$root" &&
-     "$(update_git "$root" symbolic-ref --quiet --short HEAD)" == dev ]] || {
-    echo 'Update requires the standalone Development checkout on branch dev.' >&2; return 1;
-  }
-  remote="$(update_git "$root" remote get-url origin)" || return 1
-  case "$remote" in
-    https://github.com/cristake007/FluidWeb|https://github.com/cristake007/FluidWeb.git|git@github.com:cristake007/FluidWeb.git|ssh://git@github.com/cristake007/FluidWeb.git) ;;
-    *) echo 'Unrecognized origin; update refused.' >&2; return 1 ;;
-  esac
-  update_git "$root" ls-files --error-unmatch install.sh installer/admin_menu.sh >/dev/null
+  application_checkout_valid "$1"
 }
 
 update_revision() {
@@ -29,7 +14,7 @@ update_revision() {
 
 update_fetch() {
   update_checkout_valid "$1" || return 1
-  update_git "$1" fetch --no-tags origin refs/heads/dev:refs/remotes/origin/dev >&2 || return 1
+  GIT_TERMINAL_PROMPT=0 update_git "$1" fetch --no-tags origin refs/heads/dev:refs/remotes/origin/dev >&2 || return 1
   update_revision "$1" refs/remotes/origin/dev
 }
 
@@ -46,17 +31,17 @@ update_scope() {
   while IFS= read -r path; do
     case "$path" in
       '') ;;
-      installer/templates/*|compose.yaml|compose.yml|docker/compose*) echo "Runtime configuration change requires a dedicated upgrade: $path" >&2; return 1 ;;
+      compose.yaml|compose.yml|docker/compose*) echo "Runtime configuration change requires a dedicated upgrade: $path" >&2; return 1 ;;
       backend/*|docker/backend/*) backend=1 ;;
       frontend/*|docker/frontend/*) frontend=1 ;;
-      installer/*|install.sh|docs/*|README.md|LICENSE|LICENSE.md|.github/*|.gitignore|tests/*) ;;
+      docs/*|README.md|LICENSE|LICENSE.md|.github/*|.gitignore|tests/*|AGENTS.md|ROADMAP.md) ;;
       *) echo "Unsupported update path: $path" >&2; return 1 ;;
     esac
   done <<< "$paths"
   if (( backend && frontend )); then printf '%s\n' both
   elif (( backend )); then printf '%s\n' backend
   elif (( frontend )); then printf '%s\n' frontend
-  else printf '%s\n' installer; fi
+  else printf '%s\n' metadata; fi
 }
 
 update_worktree_clean() {
@@ -70,7 +55,7 @@ update_worktree_clean() {
       frontend/package.json|frontend/package-lock.json|frontend/angular.json|frontend/tsconfig.json|frontend/tsconfig.app.json|frontend/src/*|frontend/public/*)
         # Native scaffold is currently generated on the host. Preserve it;
         # never merge a frontend release over an unversioned workspace.
-        [[ "$scope" == installer || "$scope" == backend ]] || return 1 ;;
+        [[ "$scope" == metadata || "$scope" == backend ]] || return 1 ;;
       *) return 1 ;;
     esac
   done <<< "$files"
@@ -112,14 +97,16 @@ update_check_health() {
 
 update_app_preflight() {
   local name="$1" directory="$2" root="$3"
-  reinstall_check_runtime "$name" "$directory" "$root" || return 1
+  local installer_root
+  installer_root="$(realpath -e -- "$SCRIPT_DIR/..")" || return 1
+  reinstall_check_runtime "$name" "$directory" "$installer_root" || return 1
   [[ "$(instance_conf_value "$directory/backend.env" FLUIDWEB_BACKEND_SOURCE)" == "'$root/backend'" &&
      "$(instance_conf_value "$directory/backend.env" FLUIDWEB_BACKEND_BUILD)" == "'$root/docker/backend'" &&
      "$(instance_conf_value "$directory/frontend.env" FLUIDWEB_FRONTEND_ROOT)" == "'$root'" ]] || {
     echo 'Runtime is not bound to this checkout.' >&2; return 1;
   }
-  cmp -s -- "$root/installer/templates/compose/backend.yaml" "$directory/compose.backend.yaml" &&
-    cmp -s -- "$root/installer/templates/compose/frontend.yaml" "$directory/compose.frontend.yaml" &&
+  cmp -s -- "$installer_root/installer/templates/compose/backend.yaml" "$directory/compose.backend.yaml" &&
+    cmp -s -- "$installer_root/installer/templates/compose/frontend.yaml" "$directory/compose.frontend.yaml" &&
     update_check_health "$name" "$directory"
 }
 
@@ -133,7 +120,7 @@ update_old_image() {
 }
 
 # Called in the update subprocess with the transaction's local variables.
-# After a source switch, never automatically resume a possibly changed schema.
+# After an application source switch, never automatically resume a possibly changed schema.
 update_recover() {
   local current ids current_db current_backend current_frontend
   current="$(update_revision "$root" HEAD)" || return 1
@@ -142,7 +129,7 @@ update_recover() {
     return 0
   fi
   [[ "$current" == "$target" && "$(update_git "$root" symbolic-ref --quiet --short HEAD)" == dev ]] || return 1
-  if [[ "$scope" != installer ]]; then
+  if [[ "$scope" != metadata ]]; then
     ids="$(lifecycle_verified_ids "$name" "$directory" Development)" || return 1
     [[ "$ids" != absent ]] || return 1
     IFS='|' read -r current_db current_backend current_frontend <<< "$ids"
@@ -160,7 +147,7 @@ update_recover() {
     docker_install_command "$DOCKER_ACCESS" image tag "$old_frontend_image" "$name-frontend:latest" || return 1
     frontend_compose "$name" "$directory" up --no-start --no-deps --no-build --pull never --force-recreate frontend || return 1
   fi
-  if [[ "$scope" != installer ]]; then
+  if [[ "$scope" != metadata ]]; then
     echo 'Previous source and application images restored. Application remains stopped; review the safety backup before Start.' >&2
   fi
 }
@@ -196,6 +183,7 @@ update_apply() (
   fi
   exec {lock}>>"$file" || return 1
   flock -n "$lock" || { echo 'Another update is running.' >&2; return 1; }
+  [[ "$root" == "$directory/source" ]] || return 1
   update_checkout_valid "$root" || return 1
   [[ "$(update_revision "$root" HEAD)" == "$old" &&
      "$(update_revision "$root" refs/remotes/origin/dev)" == "$target" ]] || {
@@ -206,7 +194,7 @@ update_apply() (
   update_worktree_clean "$root" "$scope" || {
     echo 'Local changes or unversioned frontend workspace prevent this update. No files were overwritten.' >&2; return 1;
   }
-  if [[ "$scope" != installer ]]; then
+  if [[ "$scope" != metadata ]]; then
     update_app_preflight "$name" "$directory" "$root" || {
       echo 'Development runtime must be fully provisioned and healthy before application update.' >&2; return 1;
     }
@@ -225,7 +213,7 @@ update_apply() (
   trap 'exit 143' TERM
   trap 'exit 129' HUP
   trap 'rc=$?; trap - EXIT; update_finish "$rc" || :; exit "$rc"' EXIT
-  if [[ "$scope" != installer ]]; then
+  if [[ "$scope" != metadata ]]; then
     quiescing=1
     echo 'Stopping application services for a consistent safety backup...'
     backup_quiesce "$backend" "$frontend" || return 1
@@ -242,17 +230,17 @@ update_apply() (
     echo 'Building and starting Backend...'
     backend_compose "$name" "$directory" "$root" build backend || return 1
     backend_compose "$name" "$directory" "$root" up -d --no-deps --no-build --wait --wait-timeout 600 backend || return 1
-  elif [[ "$scope" != installer ]]; then
+  elif [[ "$scope" != metadata ]]; then
     lifecycle_start_service "$backend" Backend 600 || return 1
   fi
   if [[ "$scope" == frontend || "$scope" == both ]]; then
     echo 'Building and starting Frontend...'
     frontend_compose "$name" "$directory" build frontend || return 1
     frontend_compose "$name" "$directory" up -d --no-deps --no-build --wait --wait-timeout 300 frontend || return 1
-  elif [[ "$scope" != installer ]]; then
+  elif [[ "$scope" != metadata ]]; then
     lifecycle_start_service "$frontend" Frontend 300 || return 1
   fi
-  if [[ "$scope" != installer ]]; then
+  if [[ "$scope" != metadata ]]; then
     echo 'Checking database, application and Nginx routing...'
     update_check_health "$name" "$directory" || return 1
   fi
@@ -260,6 +248,6 @@ update_apply() (
   update_history_append "$directory" COMPLETED "$old" "$target" "$scope" "$backup_id" || {
     echo 'Update completed, but history could not be written.' >&2;
   }
-  echo 'Update completed. Restart the installer to load the new code.'
+  echo 'Application update completed.'
   return 0
 )

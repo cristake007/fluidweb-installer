@@ -44,7 +44,9 @@ frontend_install() (
   local name="$1" directory="$2" root="$3" callback="${4:-}" domain port file
   local log="$directory/frontend.log"
   [[ "$(cat "$directory/backend.ready" 2>/dev/null)" == BACKEND_STATE=ready ]] || return 1
-  root="$(realpath -e -- "$root")" || return 1
+  local installer_root
+  installer_root="$(realpath -e -- "$root")" || return 1
+  root="$(application_source "$directory")" || return 1
   [[ "$root" != *"'"* && "$root" != *\\* && "$root" != *$'\n'* && "$root" != *$'\r'* && "$root" != *,* ]] || return 1
   [[ -d "$root/frontend" && -f "$root/docker/frontend/Dockerfile" ]] || return 1
   domain="$(instance_conf_value "$directory/instance.conf" DOMAIN)" || return 1
@@ -56,7 +58,7 @@ frontend_install() (
     [[ ! -e "$directory/$file" && ! -L "$directory/$file" ]] || { echo 'Frontend files already exist; use Clean reinstall.' >&2; return 1; }
   done
   (set -C
-    cat "$root/installer/templates/compose/frontend.yaml" > "$directory/compose.frontend.yaml" &&
+    cat "$installer_root/installer/templates/compose/frontend.yaml" > "$directory/compose.frontend.yaml" &&
     printf "FLUIDWEB_FRONTEND_ROOT='%s'\nFLUIDWEB_FRONTEND_DOMAIN=%s\nFLUIDWEB_FRONTEND_PORT=%s\n" "$root" "$domain" "$port" > "$directory/frontend.env" &&
     : > "$log"
   ) || return 1

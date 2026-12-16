@@ -42,7 +42,9 @@ backend_install() (
   umask 077
   local name="$1" directory="$2" root="$3" item path identity uid gid port frontend owner
   local progress_callback="${4:-}" progress_total=4 log="$directory/backend.log"
-  root="$(realpath -e -- "$root")" || return 1
+  local installer_root
+  installer_root="$(realpath -e -- "$root")" || return 1
+  root="$(application_source "$directory")" || return 1
   [[ -f "$directory/database.ready" && ! -L "$directory/database.ready" ]] || return 1
   [[ "$(cat "$directory/database.ready")" == DATABASE_STATE=ready ]] || return 1
   [[ -f "$root/backend/pom.xml" && -f "$root/docker/backend/Dockerfile" ]] || return 1
@@ -90,7 +92,7 @@ backend_install() (
   else
     mkdir -m 755 -- "$path" || return 1
   fi
-  (set -C; cat "$root/installer/templates/compose/backend.yaml" > "$directory/compose.backend.yaml" &&
+  (set -C; cat "$installer_root/installer/templates/compose/backend.yaml" > "$directory/compose.backend.yaml" &&
     printf "FLUIDWEB_BACKEND_SOURCE='%s/backend'\nFLUIDWEB_BACKEND_BUILD='%s/docker/backend'\nFLUIDWEB_BACKEND_UID=%s\nFLUIDWEB_BACKEND_GID=%s\nFLUIDWEB_BACKEND_PORT=%s\n" \
       "$root" "$root" "$uid" "$gid" "$port" > "$directory/backend.env" &&
     : > "$log") || return 1

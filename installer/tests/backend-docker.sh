@@ -7,6 +7,7 @@ source "$ROOT/installer/lib/docker.sh"
 source "$ROOT/installer/lib/requirements.sh"
 source "$ROOT/installer/lib/instance_config.sh"
 source "$ROOT/installer/lib/database.sh"
+source "$ROOT/installer/lib/application.sh"
 source "$ROOT/installer/lib/backend.sh"
 source "$ROOT/installer/lib/reinstall.sh"
 fixture="$(mktemp -d)"
@@ -33,6 +34,14 @@ cleanup() {
 trap cleanup EXIT
 frontend="$(requirements_find_free_port 8080)"
 instance_prepare Development "$name" "$runtime" fluidweb.localhost "$frontend" "$ROOT"
+# Offline test fixture; the real private repository is not required by CI.
+# The fixture is a separate application checkout, not the installer root.
+mkdir "$runtime/source"
+cp -a "$ROOT/backend" "$ROOT/docker" "$ROOT/frontend" "$runtime/source/"
+git -C "$runtime/source" init -q -b dev
+git -C "$runtime/source" remote add origin "$APPLICATION_REPOSITORY"
+git -C "$runtime/source" add backend docker frontend
+git -C "$runtime/source" -c user.name=Fixture -c user.email=fixture@example.invalid commit -qm 'Application fixture'
 database_install "$name" "$runtime" "$ROOT"
 backend_install "$name" "$runtime" "$ROOT"
 identity="$(backend_runtime_identity)"

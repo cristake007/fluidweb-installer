@@ -181,8 +181,14 @@ backup_create_bundle() (
   [[ "$image" =~ ^sha256:[0-9a-f]{64}$ ]] || return 1
   if [[ "$environment" == Development ]]; then
     release=development-source
-    revision="$(git -C "$root" rev-parse HEAD 2>/dev/null)" || revision=unknown
-    if changes="$(git -C "$root" status --porcelain 2>/dev/null)"; then
+    local source_root
+    if source_root="$(application_source "$directory" 2>/dev/null)" &&
+       [[ "$(instance_conf_value "$directory/backend.env" FLUIDWEB_BACKEND_SOURCE 2>/dev/null)" == "'$source_root/backend'" ]]; then
+      revision="$(application_git "$source_root" rev-parse HEAD 2>/dev/null)" || revision=unknown
+    else
+      source_root=''; revision=unknown
+    fi
+    if [[ -n "$source_root" ]] && changes="$(application_git "$source_root" status --porcelain 2>/dev/null)"; then
       if [[ -n "$changes" ]]; then dirty=yes; else dirty=no; fi
     fi
   fi

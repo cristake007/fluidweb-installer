@@ -66,7 +66,7 @@ prepare_host_dependencies() {
 installation_prepare() {
   local mode="$1" name="$2" directory="$3" domain="$4" port="$5" error plan choice approval=none
   local -a stages=('Linux / upstream validation' 'Host Dependencies' 'Docker daemon access' \
-    'Instance configuration' 'Database' 'Backend' 'Frontend' \
+    'Instance configuration' 'Application source' 'Database' 'Backend' 'Frontend' \
     'Nginx virtual host' 'Platform health check')
   ui_screen "Installation / $mode" ''
   if ! error="$(instance_slot_validate "$mode" "$name" "$directory" 2>&1)"; then
@@ -111,6 +111,9 @@ installation_prepare() {
     echo_error 'Runtime directory preparation failed.'; pause; return 0
   fi
   if [[ "$mode" == Development ]] && ! approve_nginx_access; then pause; return 0; fi
+  if [[ "$mode" == Production ]]; then
+    stages=('Linux / upstream validation' 'Host Dependencies' 'Docker daemon access' 'Instance configuration' 'Database')
+  fi
   # All interactive prompts occur before progress begins, preserving row positions.
   ui_progress_init "${stages[@]}"
   local i
@@ -126,17 +129,29 @@ installation_prepare() {
     echo_error "$error"; pause; return 0
   fi
   ui_progress_update 3 OK
-  ui_progress_update 4 RUNNING
-  if ui_progress_capture error 4 database_install "$name" "$directory" "$SCRIPT_DIR/.."; then
+  local database_row=4
+  if [[ "$mode" == Development ]]; then
+    ui_progress_update 4 RUNNING
+    if ! ui_progress_capture error 4 application_prepare "$directory"; then
+      ui_progress_update 4 FAILED
+      ui_progress_end
+      echo_error "${error:-Application checkout failed. No database was created.}"
+      pause; return 0
+    fi
     ui_progress_update 4 OK
+    database_row=5
+  fi
+  ui_progress_update "$database_row" RUNNING
+  if ui_progress_capture error "$database_row" database_install "$name" "$directory" "$SCRIPT_DIR/.."; then
+    ui_progress_update "$database_row" OK
     if [[ "$mode" == Development ]]; then
-      install_development_application "$name" "$directory" "$SCRIPT_DIR/.." 5
+      install_development_application "$name" "$directory" "$SCRIPT_DIR/.." 6
     else
       ui_progress_end
       show_installation_summary "$name" "$directory" Production
     fi
   else
-    ui_progress_update 4 FAILED
+    ui_progress_update "$database_row" FAILED
     ui_progress_end
     printf '\n'
     echo_error "${error:-Database installation failed. Runtime files were preserved.}"

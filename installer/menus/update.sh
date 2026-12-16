@@ -2,10 +2,14 @@
 # Update page uses the existing ANSI selector and explicit confirmation.
 instance_update_action() {
   local name="$1" directory="$2" environment="$3" root choice current target='' checked='' scope='' status='Not checked' candidate file confirmation rc
-  root="$(realpath -e -- "$SCRIPT_DIR/..")" || return 0
   if [[ "$environment" != Development ]]; then
     ui_screen "Manage / $name / Update" ''
     echo_info 'Production updates require a versioned application image and release.'
+    pause; return 0
+  fi
+  if ! root="$(application_source "$directory")"; then
+    ui_screen "Manage / $name / Update" ''
+    echo_error 'Application checkout missing. Existing monorepo installations require explicit migration or Clean reinstall.'
     pause; return 0
   fi
   while true; do
@@ -62,15 +66,15 @@ instance_update_action() {
           pause; continue
         fi
         printf '%-21s %s\n' 'Current revision:' "$current" 'Target revision:' "$target" 'Scope:' "$scope"
-        if [[ "$scope" == installer ]]; then
-          echo_info 'Installer/documentation only. No application containers will be restarted.'
+        if [[ "$scope" == metadata ]]; then
+          echo_info 'Application documentation only. No application containers will be restarted.'
         else
           echo_info 'A verified safety backup is mandatory. Application services will stop temporarily.'
           echo_info 'Only changed application components will be rebuilt. Database schema upgrades are not supported.'
         fi
         menu_select confirmation back 'confirm|Install update' 'back|Cancel' || return 0
         [[ "$confirmation" == confirm ]] || continue
-        if [[ "$scope" != installer ]]; then
+        if [[ "$scope" != metadata ]]; then
           if ! select_docker_access || ! backup_menu_storage "$name"; then pause; continue; fi
         fi
         set +e
@@ -78,9 +82,10 @@ instance_update_action() {
         rc=$?
         set -e
         if (( rc == 0 )); then
-          echo_success 'Update completed. Reopen install.sh.'
+          echo_success 'Application update completed.'
           pause
-          exit 0
+          checked=''; target=''; scope=''; status='Check again'
+          continue
         fi
         echo_error 'Update interrupted or failed. Review diagnostics and update history.'
         pause

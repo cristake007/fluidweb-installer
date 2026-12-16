@@ -23,6 +23,11 @@ clean_reinstall_action() {
     echo_info 'Clean reinstall canceled.'; pause; return 0
   fi
   if ! approve_nginx_access; then pause; return 0; fi
+  # Resolve the independent checkout before deleting any database data.
+  if ! application_prepare "$directory"; then
+    echo_error 'Application checkout unavailable. Database was not reset.'
+    pause; return 0
+  fi
   ui_progress_init 'Clean reinstall / PostgreSQL' 'Backend' 'Frontend' 'Nginx virtual host' 'Platform health check'
   ui_progress_update 0 RUNNING
   if ui_progress_capture error 0 database_reinstall "$name" "$directory" "$root" "$confirmation"; then
@@ -58,7 +63,6 @@ instance_lifecycle_action() {
 
 uninstall_action() {
   local name="$1" directory="$2" environment="$3" root ids choice confirmation='' source_confirmation='' error
-  local -a uninstall_options=('instance|Uninstall instance only')
   root="$(realpath -e -- "$SCRIPT_DIR/..")" || return 0
   ui_screen "Manage / $name / Uninstall" ''
   if ! select_docker_access; then pause; return 0; fi
@@ -70,36 +74,21 @@ uninstall_action() {
     echo_error "${ids:-Instance could not be verified. No changes were made.}"
     pause; return 0
   fi
-  printf '%-22s %s\n' 'Instance:' "$name" 'Runtime directory:' "$directory" 'Source checkout:' "$root"
+  printf '%-22s %s\n' 'Instance:' "$name" 'Runtime directory:' "$directory"
   echo_error 'Uninstall permanently deletes the selected containers, database volume, network, runtime files, secrets and logs.'
-  printf '%s\n\n' 'Shared images, Docker, Nginx and host packages are retained.'
-  # Shared sources are not part of an individual instance. Offer removal only
-  # when the existing checkout safety checks permit it.
-  if uninstall_check_checkout "$root" "$directory" "$ids" >/dev/null 2>&1; then
-    uninstall_options+=('full|Uninstall instance and source checkout')
-  else
-    echo_info 'Source checkout will be retained (shared or not eligible for removal).'
-    printf '\n'
+  printf '%s\n\n' 'Installer checkout, shared images, host packages and external backups are retained.'
+  if [[ -e "$directory/source" || -L "$directory/source" ]]; then
+    echo_error 'The instance application checkout, including local changes and Git history, will also be deleted.'
   fi
-  uninstall_options+=('back|Cancel')
-  menu_select choice back "${uninstall_options[@]}" || return 0
-  [[ "$choice" != back ]] || return 0
-  if [[ "$choice" == full ]]; then
-    if ! error="$(uninstall_check_checkout "$root" "$directory" "$ids" 2>&1)"; then
-      echo_error "${error:-Source checkout cannot be safely removed. No changes were made.}"
-      pause; return 0
-    fi
-    echo_error 'Source deletion includes Git history, local changes and untracked files. Check that no other custom-path installation needs this checkout.'
-  fi
+  menu_select choice back 'instance|Uninstall instance' 'back|Cancel' || return 0
+  [[ "$choice" == instance ]] || return 0
   ui_field confirmation "Type $name to confirm" '' || return 0
   [[ "$confirmation" == "$name" ]] || { echo_info 'Uninstall canceled.'; pause; return 0; }
-  if [[ "$choice" == full ]]; then
-    ui_field source_confirmation "Type the full source path $root to confirm" '' || return 0
-    [[ "$source_confirmation" == "$root" ]] || { echo_info 'Uninstall canceled.'; pause; return 0; }
-    ui_progress_init 'Uninstall instance' 'Remove source checkout'
-  else
-    ui_progress_init 'Uninstall instance'
+  if [[ -e "$directory/source" || -L "$directory/source" ]]; then
+    ui_field source_confirmation "Type $directory/source to confirm source deletion" '' || return 0
+    [[ "$source_confirmation" == "$directory/source" ]] || { echo_info 'Uninstall canceled.'; pause; return 0; }
   fi
+  ui_progress_init 'Uninstall instance'
   ui_progress_update 0 RUNNING
   if ! ui_progress_capture error 0 uninstall_instance "$name" "$directory" "$root" "$environment" "$confirmation"; then
     ui_progress_update 0 FAILED
@@ -108,22 +97,8 @@ uninstall_action() {
     pause; return 0
   fi
   ui_progress_update 0 OK
-  if [[ "$choice" == full ]]; then
-    ui_progress_update 1 RUNNING
-    if ! ui_progress_capture error 1 uninstall_checkout "$root" "$directory" "$source_confirmation"; then
-      ui_progress_update 1 FAILED
-      ui_progress_end
-      echo_error "${error:-Instance removed, but source checkout could not be removed completely.}"
-      pause; return 0
-    fi
-    ui_progress_update 1 OK
-    ui_progress_end
-    echo_success 'Instance and source checkout removed. Installer will exit.'
-    pause
-    exit 0
-  fi
   ui_progress_end
-  echo_success 'Instance removed.'
+  echo_success 'Instance removed. Installer retained.'
   pause
 }
 
