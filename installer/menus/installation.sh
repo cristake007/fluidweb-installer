@@ -123,7 +123,7 @@ installation_prepare() {
   fi
   ui_progress_update 3 OK
   ui_progress_update 4 RUNNING
-  if error="$(database_install "$name" "$directory" "$SCRIPT_DIR/.." 2>&1)"; then
+  if ui_progress_capture error 4 database_install "$name" "$directory" "$SCRIPT_DIR/.."; then
     ui_progress_update 4 OK
     if [[ "$mode" == Development ]]; then
       ui_progress_update 5 RUNNING

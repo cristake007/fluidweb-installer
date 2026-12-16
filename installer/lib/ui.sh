@@ -340,6 +340,7 @@ ui_progress_report() {
 ui_progress_capture() {
   local _ui_capture_result="$1" _ui_capture_index="$2" _ui_capture_output _ui_capture_rc=0
   shift 2
+  ui_progress_percent "$_ui_capture_index" 0
   { _ui_capture_output="$("$@" ui_progress_report 2>&1)" || _ui_capture_rc=$?; } 3>&1
   printf -v "$_ui_capture_result" '%s' "$_ui_capture_output"
   return "$_ui_capture_rc"

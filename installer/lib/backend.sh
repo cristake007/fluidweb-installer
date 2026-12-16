@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Development Java/Open Liberty provisioning. No application schema or business data.
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/progress.sh"
 backend_compose() (
   local name="$1" directory="$2" root="$3"
   shift 3
@@ -36,17 +37,11 @@ backend_upstream_port() {
   return 1
 }
 
-# Optional observer; backend provisioning remains independent of the UI.
-backend_report_progress() {
-  if [[ -n "$1" ]]; then "$1" "$2"; fi
-}
-
 backend_install() (
   set +x
   umask 077
   local name="$1" directory="$2" root="$3" item path identity uid gid port frontend owner
-  local progress_callback="${4:-}" log="$directory/backend.log"
-  backend_report_progress "$progress_callback" 0
+  local progress_callback="${4:-}" progress_total=4 log="$directory/backend.log"
   root="$(realpath -e -- "$root")" || return 1
   [[ -f "$directory/database.ready" && ! -L "$directory/database.ready" ]] || return 1
   [[ "$(cat "$directory/database.ready")" == DATABASE_STATE=ready ]] || return 1
@@ -102,16 +97,16 @@ backend_install() (
   if ! backend_compose "$name" "$directory" "$root" config --quiet >> "$log" 2>&1; then
     printf 'Backend Compose configuration failed. See %s.\n' "$log" >&2; return 1
   fi
-  backend_report_progress "$progress_callback" 25
+  operation_progress "$progress_callback" 1 "$progress_total"
   if ! backend_compose "$name" "$directory" "$root" build backend >> "$log" 2>&1; then
     printf 'Backend image build failed. See %s.\n' "$log" >&2; return 1
   fi
-  backend_report_progress "$progress_callback" 50
+  operation_progress "$progress_callback" 2 "$progress_total"
   if ! backend_compose "$name" "$directory" "$root" up -d --no-deps --wait --wait-timeout 600 backend >> "$log" 2>&1; then
     backend_compose "$name" "$directory" "$root" logs --no-color --tail 100 backend >> "$log" 2>&1 || true
     printf 'Open Liberty startup or readiness failed. See %s.\n' "$log" >&2; return 1
   fi
-  backend_report_progress "$progress_callback" 75
+  operation_progress "$progress_callback" 3 "$progress_total"
   # Real HTTP readiness verifies JDBC login. No schema initialization.
   if ! backend_compose "$name" "$directory" "$root" exec -T --user "$identity" backend \
       curl -fsS --max-time 10 http://127.0.0.1:9080/api/health/ready >> "$log" 2>&1; then
@@ -119,5 +114,5 @@ backend_install() (
   fi
   (set -C; printf '%s\n' 'BACKEND_STATE=ready' > "$directory/backend.ready") || return 1
   printf '\nOpen Liberty HTTP and authenticated PostgreSQL verified; host upstream 127.0.0.1:%s.\n' "$port" >> "$log"
-  backend_report_progress "$progress_callback" 100
+  operation_progress "$progress_callback" 4 "$progress_total"
 )

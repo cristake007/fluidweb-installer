@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Infrastructure only: no application tables, migrations or admin account.
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/progress.sh"
 
 # Refuse adoption of resources that might belong to another project, including
 # stopped containers and orphaned volumes. Exact default names also matter.
@@ -47,7 +48,7 @@ database_install() (
   set -C
   umask 077
   local name="$1" directory="$2" source_root="$3" password result verification_sql
-  local log="$directory/database.log"
+  local progress_callback="${4:-}" progress_total=4 log="$directory/database.log"
   # Refuse repeat starts here; recovery is a separate lifecycle operation.
   if ! database_check_project "$name"; then return 1; fi
   if [[ -e "$directory/compose.yaml" || -L "$directory/compose.yaml" || -e "$directory/.env" || -L "$directory/.env" ]]; then
@@ -61,10 +62,14 @@ database_install() (
   if ! : > "$log"; then
     printf '%s\n' 'Could not create database log.' >&2; return 1
   fi
-  if ! database_compose "$name" "$directory" config --quiet >> "$log" 2>&1 ||
-     ! database_compose "$name" "$directory" up -d --wait --wait-timeout 180 db >> "$log" 2>&1; then
+  if ! database_compose "$name" "$directory" config --quiet >> "$log" 2>&1; then
+    printf 'Database Compose configuration failed. See %s.\n' "$log" >&2; return 1
+  fi
+  operation_progress "$progress_callback" 1 "$progress_total"
+  if ! database_compose "$name" "$directory" up -d --wait --wait-timeout 180 db >> "$log" 2>&1; then
     printf 'PostgreSQL startup failed. See %s. Runtime files and Docker resources were preserved.\n' "$log" >&2; return 1
   fi
+  operation_progress "$progress_callback" 2 "$progress_total"
   # The bootstrap superuser is not the application role. Provision the latter
   # using local peer auth as the postgres OS account. The random hex password
   # travels only on stdin, not in command arguments, Compose or logs.
@@ -84,6 +89,7 @@ SQL
     printf '%s\n' 'Database role initialization failed. Sensitive SQL output was suppressed.' >> "$log"
     printf 'Database role initialization failed. See %s.\n' "$log" >&2; return 1
   fi
+  operation_progress "$progress_callback" 3 "$progress_total"
   # Authenticate over TCP rather than trusting pg_isready alone. Verify the
   # exact PostgreSQL version, role privileges, ownership and empty app schema.
   verification_sql="SELECT current_setting('server_version_num') = '180007' AND current_user = 'fluidweb' AND NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication) AND (SELECT pg_get_userbyid(datdba) = current_user FROM pg_database WHERE datname=current_database()) AND NOT EXISTS (SELECT 1 FROM pg_tables WHERE schemaname = 'public') FROM pg_roles WHERE rolname=current_user;"
@@ -97,4 +103,5 @@ SQL
     printf '%s\n' 'Database started but readiness marker could not be written.' >&2; return 1
   fi
   printf '%s\n' 'PostgreSQL 18.7: authenticated connection and empty application schema verified.' >> "$log"
+  operation_progress "$progress_callback" 4 "$progress_total"
 )

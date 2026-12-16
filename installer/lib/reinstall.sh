@@ -161,6 +161,7 @@ reinstall_check_resources() {
 database_reinstall() (
   set +x
   local name="$1" directory="$2" root="$3" approval="$4" state file
+  local progress_callback="${5:-}"
   [[ "$approval" == "$name" ]] || return 1
   [[ "$(sha256sum -- "$root/compose.yaml" | cut -d ' ' -f1)" == 4afd8f0d071e5a3b0626808b8858816ac18092360b3fdc3b8060637546717a0d ]] || {
     printf '%s\n' 'Clean reinstall does not recognize this database Compose template.' >&2; return 1
@@ -197,5 +198,5 @@ database_reinstall() (
     [[ -S "$file" && ! -L "$file" && -O "$file" ]] || return 1
     rm -- "$file" || return 1
   fi
-  database_install "$name" "$directory" "$root"
+  database_install "$name" "$directory" "$root" "$progress_callback"
 )

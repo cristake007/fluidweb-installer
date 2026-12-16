@@ -24,7 +24,7 @@ clean_reinstall_action() {
   fi
   ui_progress_init 'Clean reinstall / PostgreSQL' 'Backend'
   ui_progress_update 0 RUNNING
-  if error="$(database_reinstall "$name" "$directory" "$root" "$confirmation" 2>&1)"; then
+  if ui_progress_capture error 0 database_reinstall "$name" "$directory" "$root" "$confirmation"; then
     ui_progress_update 0 OK
     ui_progress_update 1 RUNNING
     if ui_progress_capture error 1 backend_install "$name" "$directory" "$root"; then
