@@ -131,3 +131,7 @@ Installerul planifică și instalează pachetele lipsă numai cu acord explicit,
 ## Revizie Java — 2026-12-16
 
 Stack-ul și topologia HTTP din [runtime-distribution.md](runtime-distribution.md) înlocuiesc descrierile PHP/FastCGI. Installerul actual păstrează implementarea și istoricul validat; funcțiile backend, imaginile, template-urile Compose/Nginx și diagnosticele PHP urmează să fie adaptate. Configurația DB, protecția resurselor, interfața Bash/ANSI, Session Log și criteriile Clean reinstall rămân neschimbate funcțional. Verificarea unui socket FPM nu mai constituie criteriu pentru Java; se verifică HTTP liveness/readiness și conexiunea DB, fără inițializare de tabele business. Porturile, variabilele și numele resurselor Java se definitivează în task-ul installerului. Nicio modificare de cod installer în această revizie.
+
+## Structura installerului — separare aprobată
+
+`install.sh` rămâne entry point oficial; `installer/admin_menu.sh` încarcă modulele, gestionează argumentele și lifecycle-ul terminalului. Paginile și navigarea sunt în `installer/menus/` (main, configuration, installation, requirements, management); `installer/lib/` deține componentele UI reutilizabile și operațiunile efective. Modulele sunt încărcate prin source în aceeași sesiune Bash, cu aceeași graniță de subprocess pentru instalare. Separarea este structurală, nu schimbă contractul funcțional, UI, Session Log sau resursele Docker. Migrarea backendului Java urmează separat. Vezi [installer README](../installer/README.md).

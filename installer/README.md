@@ -71,3 +71,21 @@ The interactive installer retains a session-only event journal across screen cle
 Session log history uses numbered, chronological entries. RUN and OK/ERR are distinct records, not changes to an earlier status. The right pane appends entries to fixed rows until a page is full and then displays the next page. Press Enter on **Session log** in the main menu to toggle the right-hand panel in place. The visibility preference applies throughout the session, and events continue to be recorded while hidden. The action does not open a separate history screen; the side pane displays the latest page. Terminal-size limits still apply. The journal is session-only and detailed operation logs are unchanged.
 
 Long messages word-wrap at the pane width with hanging indentation. Long words/paths are split only when needed. The pane paginates by rendered rows, keeping events together whenever possible; the existing 240-character event limit remains unchanged.
+
+## Menu structure — approved refactor
+
+The root entry point remains `bash install.sh`. `admin_menu.sh` loads libraries and menu modules, parses arguments, and owns terminal setup/cleanup. It does not contain page implementations.
+
+| File | Responsibility |
+|---|---|
+| menus/main.sh | Root navigation, cancellation notice and Session Log toggle |
+| menus/configuration.sh | New installation environment, configuration form and review |
+| menus/installation.sh | Interactive approvals, installation stages and interrupt handling shared with management |
+| menus/requirements.sh | System Requirements and Diagnostics pages |
+| menus/management.sh | Instance discovery/selection, management and Clean reinstall confirmation |
+| lib/ | Existing UI components, session log and actual operations |
+| templates/ and tests/ | Runtime configuration and regression tests |
+
+Menu modules are sourced, not separate processes. The existing installation subprocess boundary, terminal traps, action IDs, prompts, validation and operation ordering are unchanged. Add new pages to the appropriate module; do not put Docker or database implementations in menus. The Java backend migration remains a separate task. No empty frontend provisioning library is introduced before that stage exists.
+
+Regression entry point: `bash installer/tests/menu-preview.sh` (includes syntax checks for all menu and library scripts). Run the remaining installer tests and verify the terminal on a real host before declaring the refactor accepted.

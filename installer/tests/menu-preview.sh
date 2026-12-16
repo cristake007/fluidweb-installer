@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
-for file in install.sh installer/admin_menu.sh installer/lib/ui.sh installer/lib/session_log.sh installer/lib/log.sh installer/lib/requirements.sh installer/lib/host_dependencies.sh installer/lib/docker.sh installer/lib/instance_config.sh installer/lib/database.sh installer/lib/backend.sh installer/lib/reinstall.sh; do
-  bash -n "$ROOT/$file"
+# Check every sourced installer script, including newly added pages/libraries.
+for file in "$ROOT/install.sh" "$ROOT/installer/admin_menu.sh" "$ROOT"/installer/menus/*.sh "$ROOT"/installer/lib/*.sh; do
+  bash -n "$file"
 done
 assert_contains() {
   [[ "$1" == *"$2"* ]] || { printf 'Missing output: %s\n' "$2" >&2; exit 1; }
