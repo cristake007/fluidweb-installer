@@ -149,3 +149,5 @@ Backendul Java înlocuiește restricția UID 0: operatorul root primește runtim
 **Meniul principal:** New installation, Manage installations, System requirements și Exit. Pagina separată Diagnostics este eliminată; inventarul hostului rămâne în System Requirements, inclusiv Host Dependencies. Health check al instanței rămâne o operațiune separată, de implementat în Manage installations.
 
 **Lifecycle — increment:** Manage installations afișează starea reală a containerelor existente. Start pornește și verifică Database, apoi Backend; Stop oprește în ordine inversă; Restart execută Stop și Start. Se reutilizează verificarea de apartenență la instanță, fără build, recreare, down sau ștergerea volumelor. Instanțele DB-only rămân administrabile. Nu se declară platforma instalată doar pe baza stării containerelor. Frontend, Nginx și verificarea integrală urmează. Validarea pe host real este necesară.
+
+**Meniul instanței:** pagina Configuration este eliminată (nu oferea o operațiune efectivă). Fișierul `instance.conf`, validarea sa și formularul de configurare New installation rămân neschimbate.

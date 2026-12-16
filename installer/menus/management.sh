@@ -82,11 +82,6 @@ instance_action() {
   ui_screen "Manage / $instance / $action"
   case "$action" in
     'View logs') echo_note 'Log viewer is not implemented yet.'; pause; return 0 ;;
-    'Configuration')
-      printf '%-22s %s\n' 'Instance:' "$instance" 'Environment:' "$environment" \
-        'Runtime directory:' "$directory" 'Database:' 'PostgreSQL 18.7 (internal)' \
-        'Reverse proxy:' 'Nginx (host)' 'Configuration:' 'No secrets shown'
-      pause; return 0 ;;
     'Health check') echo_note 'Instance health check is not implemented yet.'; pause; return 0 ;;
     'Backup & restore')
       menu_select choice back \
@@ -111,14 +106,13 @@ manage_instance() {
     printf '\n'
     menu_select choice start \
       'start|Start' 'stop|Stop' 'restart|Restart' 'logs|View logs' \
-      'config|Configuration' 'health|Health check' 'backup|Backup & restore' \
+      'health|Health check' 'backup|Backup & restore' \
       'update|Update' 'reinstall|Clean reinstall' 'uninstall|Uninstall' 'back|Back' || return 0
     case "$choice" in
       start) instance_action 'Start' "$instance" "$environment" "$directory" ;;
       stop) instance_action 'Stop' "$instance" "$environment" "$directory" ;;
       restart) instance_action 'Restart' "$instance" "$environment" "$directory" ;;
       logs) instance_action 'View logs' "$instance" "$environment" "$directory" ;;
-      config) instance_action 'Configuration' "$instance" "$environment" "$directory" ;;
       health) instance_action 'Health check' "$instance" "$environment" "$directory" ;;
       backup) instance_action 'Backup & restore' "$instance" "$environment" "$directory" ;;
       update) instance_action 'Update' "$instance" "$environment" "$directory" ;;
