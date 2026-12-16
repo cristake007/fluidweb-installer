@@ -133,11 +133,8 @@ installation_prepare() {
       install_development_application "$name" "$directory" "$SCRIPT_DIR/.." 5
     else
       ui_progress_end
-      printf '\n'
-      echo_success 'PostgreSQL 18.7 is ready.'
-      echo_info 'Production application image is not available yet. No application build was attempted.'
+      show_installation_summary "$name" "$directory" Production
     fi
-    printf '%s\n' "Configuration: $directory/instance.conf" "Database log: $directory/database.log"
   else
     ui_progress_update 4 FAILED
     ui_progress_end
@@ -162,9 +159,51 @@ approve_nginx_access() {
   [[ "$choice" == sudo ]] && sudo -v
 }
 
+# Presentation only. Called after the corresponding infrastructure checks pass.
+show_installation_summary() {
+  local name="$1" directory="$2" mode="$3" domain access
+  printf '\n%b%s%b\n' "$CYAN" '------------------------------------------------------------' "$NC"
+  if [[ "$mode" == Development ]]; then
+    ui_header_line 'INSTALLATION COMPLETE' "$GREEN"
+  else
+    ui_header_line 'DATABASE PREPARATION COMPLETE' "$GREEN"
+  fi
+  printf '%b%s%b\n\n' "$CYAN" '------------------------------------------------------------' "$NC"
+
+  printf '%b%s%b\n' "$UI_BOLD" 'Installation details' "$NC"
+  printf '  %-20s %s\n' 'Environment:' "$mode" 'Instance:' "$name" 'Runtime directory:' "$directory"
+
+  if [[ "$mode" == Development ]]; then
+    domain="$(instance_conf_value "$directory/instance.conf" DOMAIN)" || return 1
+    if instance_is_local_host "$domain"; then access='Localhost'; else access='Public IP / domain'; fi
+    printf '\n%b%s%b\n' "$UI_BOLD" 'Application access' "$NC"
+    printf '  %-20s %b%s%b\n' 'Application URL:' "$GREEN" "http://$domain" "$NC"
+    printf '  %-20s %s\n' 'Access mode:' "$access"
+    printf '  %-20s %b%s%b\n' 'HTTP routing:' "$GREEN" 'Verified' "$NC"
+  fi
+
+  printf '\n%b%s%b\n' "$UI_BOLD" 'Configuration & logs' "$NC"
+  printf '  %-20s %s\n' 'Configuration:' "$directory/instance.conf" 'Database:' "$directory/database.log"
+  if [[ "$mode" == Development ]]; then
+    printf '  %-20s %s\n' 'Backend:' "$directory/backend.log" 'Frontend:' "$directory/frontend.log" 'Nginx:' "$directory/nginx.log"
+  fi
+
+  printf '\n%b%s%b\n' "$UI_BOLD" 'Next steps' "$NC"
+  if [[ "$mode" == Development ]]; then
+    printf '  %s\n' 'Open the application URL in your browser.'
+    if [[ "$access" != Localhost ]]; then
+      printf '  %s\n' 'External access depends on firewall and network settings.'
+    fi
+    printf '  %b%s%b\n' "$YELLOW" 'Application schema is not initialized yet.' "$NC"
+  else
+    printf '  %b%s%b\n' "$YELLOW" 'Production application image is not available yet.' "$NC"
+  fi
+  printf '\n%b%s%b\n' "$CYAN" '------------------------------------------------------------' "$NC"
+}
+
 # Shared remaining stages for New installation and Clean reinstall.
 install_development_application() {
-  local name="$1" directory="$2" root="$3" row="$4" error operation domain
+  local name="$1" directory="$2" root="$3" row="$4" error operation
   for operation in backend_install frontend_install nginx_install platform_health_check; do
     ui_progress_update "$row" RUNNING
     if ui_progress_capture error "$row" "$operation" "$name" "$directory" "$root"; then
@@ -174,17 +213,13 @@ install_development_application() {
       ui_progress_end
       printf '\n'
       echo_error "${error:-Installation stage failed. See operation logs in $directory.}"
+      printf '%-22s %s\n' 'Configuration:' "$directory/instance.conf" 'Database log:' "$directory/database.log"
       return 0
     fi
     row=$((row + 1))
   done
   ui_progress_end
-  printf '\n'
-  echo_success 'Development infrastructure is ready.'
-  domain="$(instance_conf_value "$directory/instance.conf" DOMAIN)"
-  printf '%s\n' "Application URL: http://$domain" \
-    "Backend log: $directory/backend.log" "Frontend log: $directory/frontend.log" "Nginx log: $directory/nginx.log" \
-    'Host HTTP routing verified. External firewall/DNS access is not verified. Application schema is not initialized.'
+  show_installation_summary "$name" "$directory" Development
 }
 
 # Keep the root menu alive when the foreground installation flow receives SIGINT.
