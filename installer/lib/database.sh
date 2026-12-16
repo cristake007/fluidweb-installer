@@ -35,9 +35,11 @@ database_compose() (
   local name="$1" directory="$2"
   shift 2
   # Runtime config is explicit; do not inherit an unrelated Compose project.
-  unset COMPOSE_FILE COMPOSE_PROJECT_NAME COMPOSE_PROFILES COMPOSE_ENV_FILES
+  local env_file=/dev/null
+  [[ ! -f "$directory/.env" ]] || env_file="$directory/.env"
+  unset COMPOSE_FILE COMPOSE_PROJECT_NAME COMPOSE_PROFILES COMPOSE_ENV_FILES POSTGRES_IMAGE
   docker_install_command "$DOCKER_ACCESS" compose --project-name "$name" \
-    --project-directory "$directory" --env-file /dev/null -f "$directory/compose.yaml" "$@"
+    --project-directory "$directory" --env-file "$env_file" -f "$directory/compose.yaml" "$@"
 )
 
 database_install() (
@@ -48,10 +50,12 @@ database_install() (
   local log="$directory/database.log"
   # Refuse repeat starts here; recovery is a separate lifecycle operation.
   if ! database_check_project "$name"; then return 1; fi
-  if [[ -e "$directory/compose.yaml" || -L "$directory/compose.yaml" ]]; then
+  if [[ -e "$directory/compose.yaml" || -L "$directory/compose.yaml" || -e "$directory/.env" || -L "$directory/.env" ]]; then
     printf '%s\n' 'Runtime Compose configuration already exists.' >&2; return 1
   fi
-  if ! cat "$source_root/compose.yaml" > "$directory/compose.yaml" || ! chmod 600 "$directory/compose.yaml"; then
+  if ! printf '%s\n' 'POSTGRES_IMAGE=postgres:18.7-trixie' > "$directory/.env" ||
+     ! chmod 600 "$directory/.env" ||
+     ! cat "$source_root/compose.yaml" > "$directory/compose.yaml" || ! chmod 600 "$directory/compose.yaml"; then
     printf '%s\n' 'Could not write runtime Compose configuration.' >&2; return 1
   fi
   if ! : > "$log"; then

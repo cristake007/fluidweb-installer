@@ -13,8 +13,9 @@ case "${1:-}" in
   compose)
     shift
     if [[ "${1:-}" == version ]]; then printf '%s\n' '5.8.1'; exit 0; fi
-    [[ "$1" == --project-name && "$3" == --project-directory && "$5" == --env-file && "$6" == /dev/null && "$7" == -f ]] || exit 1
+    [[ "$1" == --project-name && "$3" == --project-directory && "$5" == --env-file && ( "$6" == /dev/null || "$6" == "$4/.env" ) && "$7" == -f ]] || exit 1
     [[ -f "$8" ]] || exit 1
+    if [[ "$6" != /dev/null ]]; then grep -qx 'POSTGRES_IMAGE=postgres:18.7-trixie' "$6" || exit 1; fi
     shift 8
     case "$1" in
       config) [[ "$2" == --quiet ]] ;;

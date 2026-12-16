@@ -20,6 +20,8 @@ database_install database-test "$fixture/database-test" "$ROOT"
 [[ "$(cat "$fixture/database-test/database.ready")" == DATABASE_STATE=ready ]]
 [[ "$(stat -c %a "$fixture/database-test/database.log")" == 600 ]]
 cmp "$ROOT/compose.yaml" "$fixture/database-test/compose.yaml"
+grep -qx 'POSTGRES_IMAGE=postgres:18.7-trixie' "$fixture/database-test/.env"
+[[ "$(stat -c %a "$fixture/database-test/.env")" == 600 ]]
 for failure in collision startup role auth; do
   name="test-$failure"
   new_instance "$name"

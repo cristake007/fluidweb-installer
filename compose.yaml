@@ -1,6 +1,6 @@
 services:
   db:
-    image: postgres:18.7-trixie
+    image: ${POSTGRES_IMAGE:?POSTGRES_IMAGE is required}
     restart: unless-stopped
     environment:
       POSTGRES_DB: fluidweb

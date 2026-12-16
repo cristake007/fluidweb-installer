@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
-for file in install.sh installer/admin_menu.sh installer/lib/ui.sh installer/lib/log.sh installer/lib/requirements.sh installer/lib/docker.sh installer/lib/instance_config.sh installer/lib/database.sh; do
+for file in install.sh installer/admin_menu.sh installer/lib/ui.sh installer/lib/log.sh installer/lib/requirements.sh installer/lib/docker.sh installer/lib/instance_config.sh installer/lib/database.sh installer/lib/reinstall.sh; do
   bash -n "$ROOT/$file"
 done
 assert_contains() {
@@ -66,10 +66,14 @@ assert_contains "$out" 'http://custom.localhost'
 assert_contains "$out" '127.0.0.1:8090'
 out="$(run_menu $'new\ndevelopment\n:back\nback\n')"
 assert_absent "$out" 'Development / Review'
-out="$(run_menu $'manage\ndevelopment\nreinstall\nconfirm\nuninstall\nback\nback\nback\nback\n')"
-assert_contains "$out" 'Clean reinstall'
-assert_contains "$out" 'No commands were run'
-assert_contains "$out" 'Uninstall'
+# Custom paths are accepted only when their basename matches the saved identity.
+printf -v input 'new\ndevelopment\nfluidweb-test\n%s\n\n\ninstall\nback\n' "$fixture/fluidweb-test"
+out="$(run_menu "$input")"
+assert_contains "$out" 'PostgreSQL 18.7 is ready.'
+printf -v input 'manage\ncustom\n%s\nreinstall\nwrong-name\nuninstall\nback\nback\nback\nback\n' "$fixture/fluidweb-test"
+out="$(run_menu "$input")"
+assert_contains "$out" 'Clean reinstall canceled.'
+assert_contains "$out" 'Uninstall' 
 assert_absent "$out" 'Repair installation'
 out="$(run_menu $'requirements\ncheck\nback\ndiagnostics\ncheck\nback\n')"
 assert_contains "$out" 'System Requirements'

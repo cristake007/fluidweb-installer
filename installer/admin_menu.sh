@@ -9,6 +9,7 @@ source "$SCRIPT_DIR/lib/docker.sh"
 source "$SCRIPT_DIR/lib/requirements.sh"
 source "$SCRIPT_DIR/lib/instance_config.sh"
 source "$SCRIPT_DIR/lib/database.sh"
+source "$SCRIPT_DIR/lib/reinstall.sh"
 
 usage() {
   printf '%s\n' 'Usage: bash install.sh [--plain|--help]' \
@@ -213,14 +214,14 @@ new_installation_flow() {
 
 # Keep the root menu alive when the foreground installation flow receives SIGINT.
 # The child owns cancellation; only the parent owns the alternate screen.
-new_installation() {
+run_installation_flow() {
   local rc
   trap ':' INT
   (
     set -e
     trap - EXIT
     trap 'exit 130' INT
-    new_installation_flow
+    "$@"
   )
   rc=$?
   trap 'exit 130' INT
@@ -275,15 +276,57 @@ show_diagnostics() {
   if [[ "$choice" == check ]]; then ui_preview_action; fi
 }
 
+clean_reinstall_action() {
+  local name="$1" directory="$2" environment="$3" confirmation='' error state root
+  root="$(realpath -e -- "$SCRIPT_DIR/..")" || return 0
+  ui_screen "Manage / $name / Clean reinstall" ''
+  if [[ "$environment" != Development ]] || ! reinstall_check_runtime "$name" "$directory" "$root"; then
+    echo_error 'Only verified Development instances with DB-only configuration can be reinstalled.'
+    pause; return 0
+  fi
+  if ! select_docker_access; then pause; return 0; fi
+  if ! state="$(reinstall_check_resources "$name" "$directory" 2>&1)"; then
+    echo_error 'Docker resource ownership could not be verified. No changes were made.'
+    pause; return 0
+  fi
+  printf '%-22s %s\n' 'Instance:' "$name" 'Runtime directory:' "$directory" 'Database:' 'PostgreSQL 18.7 (internal)'
+  echo_info 'All data in this Development database will be deleted and recreated.'
+  printf '%s\n\n' 'Instance settings, secrets, source files and other projects are preserved.'
+  ui_field confirmation "Type $name to confirm" '' || return 0
+  if [[ "$confirmation" != "$name" ]]; then
+    echo_info 'Clean reinstall canceled.'; pause; return 0
+  fi
+  ui_progress_init 'Clean reinstall / PostgreSQL'
+  ui_progress_update 0 RUNNING
+  if error="$(database_reinstall "$name" "$directory" "$root" "$confirmation" 2>&1)"; then
+    ui_progress_update 0 OK
+    ui_progress_end
+    echo_success 'PostgreSQL 18.7 is ready.'
+  else
+    ui_progress_update 0 FAILED
+    ui_progress_end
+    echo_error "${error:-Clean reinstall failed. No automatic cleanup was attempted.}"
+  fi
+  pause
+}
+
 instance_action() {
-  local action="$1" instance="$2" choice
+  local action="$1" instance="$2" environment="$3" directory="$4" choice rc
+  if [[ "$action" == 'Clean reinstall' ]]; then
+    set +e
+    run_installation_flow clean_reinstall_action "$instance" "$directory" "$environment"
+    rc=$?
+    set -e
+    if (( rc == 130 )); then echo_info 'Clean reinstall interrupted. Existing state was preserved where possible.'; pause; fi
+    return 0
+  fi
   ui_screen "Manage / $instance / $action"
   case "$action" in
-    'View logs') echo_note 'No real logs are available in the preview.'; pause; return 0 ;;
+    'View logs') echo_note 'Log viewer is not implemented yet.'; pause; return 0 ;;
     'Configuration')
-      printf '%-22s %s\n' 'Instance:' "$instance" 'Environment:' "$3" \
-        'Runtime directory:' "/opt/fluidweb/$instance" 'Database:' 'PostgreSQL 18.7 (internal)' \
-        'Reverse proxy:' 'Nginx (host)' 'Configuration:' 'Sample only; no secrets shown'
+      printf '%-22s %s\n' 'Instance:' "$instance" 'Environment:' "$environment" \
+        'Runtime directory:' "$directory" 'Database:' 'PostgreSQL 18.7 (internal)' \
+        'Reverse proxy:' 'Nginx (host)' 'Configuration:' 'No secrets shown'
       pause; return 0 ;;
     'Health check') show_diagnostics; return 0 ;;
     'Backup & restore')
@@ -291,54 +334,76 @@ instance_action() {
         'backup|Create backup (preview)' 'restore|Restore backup (preview)' 'back|Back' || return 0
       if [[ "$choice" != back ]]; then ui_preview_action; fi
       return 0 ;;
-    'Clean reinstall'|'Uninstall')
+    'Uninstall')
       echo_info 'Future destructive operations will require explicit instance identification and confirmation.'
       ;;
   esac
-  printf 'Selected operation: %s\nInstance: %s (sample)\n\n' "$action" "$instance"
+  printf 'Selected operation: %s\nInstance: %s\n\n' "$action" "$instance"
   menu_select choice back 'confirm|Confirm (preview only)' 'back|Cancel' || return 0
   if [[ "$choice" == confirm ]]; then ui_preview_action; fi
 }
 
 manage_instance() {
-  local instance="$1" environment="$2" choice
+  local instance="$1" environment="$2" directory="$3" choice
   while true; do
-    ui_screen 'Manage FluidWeb'
-    printf '%-18s %s\n' 'Instance:' "$instance (sample)" 'Environment:' "$environment" \
-      'Status:' 'Not checked - preview only'
+    ui_screen 'Manage FluidWeb' ''
+    printf '%-18s %s\n' 'Instance:' "$instance" 'Environment:' "$environment" \
+      'Status:' 'Database-stage instance; other actions are previews'
     printf '\n'
     menu_select choice start \
       'start|Start' 'stop|Stop' 'restart|Restart' 'logs|View logs' \
       'config|Configuration' 'health|Health check' 'backup|Backup & restore' \
       'update|Update' 'reinstall|Clean reinstall' 'uninstall|Uninstall' 'back|Back' || return 0
     case "$choice" in
-      start) instance_action 'Start' "$instance" "$environment" ;;
-      stop) instance_action 'Stop' "$instance" "$environment" ;;
-      restart) instance_action 'Restart' "$instance" "$environment" ;;
-      logs) instance_action 'View logs' "$instance" "$environment" ;;
-      config) instance_action 'Configuration' "$instance" "$environment" ;;
-      health) instance_action 'Health check' "$instance" "$environment" ;;
-      backup) instance_action 'Backup & restore' "$instance" "$environment" ;;
-      update) instance_action 'Update' "$instance" "$environment" ;;
-      reinstall) instance_action 'Clean reinstall' "$instance" "$environment" ;;
-      uninstall) instance_action 'Uninstall' "$instance" "$environment" ;;
+      start) instance_action 'Start' "$instance" "$environment" "$directory" ;;
+      stop) instance_action 'Stop' "$instance" "$environment" "$directory" ;;
+      restart) instance_action 'Restart' "$instance" "$environment" "$directory" ;;
+      logs) instance_action 'View logs' "$instance" "$environment" "$directory" ;;
+      config) instance_action 'Configuration' "$instance" "$environment" "$directory" ;;
+      health) instance_action 'Health check' "$instance" "$environment" "$directory" ;;
+      backup) instance_action 'Backup & restore' "$instance" "$environment" "$directory" ;;
+      update) instance_action 'Update' "$instance" "$environment" "$directory" ;;
+      reinstall) instance_action 'Clean reinstall' "$instance" "$environment" "$directory" ;;
+      uninstall) instance_action 'Uninstall' "$instance" "$environment" "$directory" ;;
       back) return 0 ;;
     esac
   done
 }
 
 manage_installations() {
-  local choice
+  local choice name mode directory report base=/opt/fluidweb
+  local -a entries
   while true; do
-    ui_screen 'Manage Installations'
-    printf '%s\n\n' 'Example instances for testing navigation. No real instances were discovered.'
-    menu_select choice development 'development|fluidweb-dev (Development - sample)' \
-      'production|fluidweb-prod (Production - sample)' 'back|Back' || return 0
+    ui_screen 'Manage Installations' ''
+    entries=()
+    report="$(instance_discover "$base")"
+    while IFS=$'\t' read -r name mode; do
+      [[ -n "$name" ]] || continue
+      entries+=("instance:$name|$name ($mode)")
+    done <<< "$report"
+    if (( ${#entries[@]} == 0 )); then
+      printf '%s\n\n' 'No recognized instances in /opt/fluidweb.'
+    fi
+    entries+=('custom|Select another runtime directory' 'back|Back')
+    menu_select choice back "${entries[@]}" || return 0
     case "$choice" in
-      development) manage_instance fluidweb-dev Development ;;
-      production) manage_instance fluidweb-prod Production ;;
       back) return 0 ;;
+      custom)
+        directory=''
+        ui_field directory 'Runtime directory' '' || continue
+        ;;
+      instance:*) directory="$base/${choice#instance:}" ;;
+      *) continue ;;
     esac
+    if [[ ! "$directory" =~ ^/[a-zA-Z0-9._/-]+$ || ! -d "$directory" || -L "$directory" || ! -O "$directory" || "$(realpath -e -- "$directory" 2>/dev/null)" != "$directory" ]]; then
+      echo_error 'Select a canonical runtime directory owned by the current user.'; pause; continue
+    fi
+    name="$(instance_conf_value "$directory/instance.conf" INSTANCE_NAME)" || { echo_error 'Instance configuration not found.'; pause; continue; }
+    mode="$(instance_conf_value "$directory/instance.conf" ENVIRONMENT)" || { echo_error 'Invalid instance environment.'; pause; continue; }
+    if [[ ! "$name" =~ ^[a-z][a-z0-9_-]{1,62}$ || "${directory##*/}" != "$name" || ( "$mode" != Development && "$mode" != Production ) ]]; then
+      echo_error 'Invalid instance identity.'; pause; continue
+    fi
+    manage_instance "$name" "$mode" "$directory"
   done
 }
 
@@ -358,7 +423,7 @@ main() {
       new)
         # Capture child status without suppressing errexit inside the child.
         set +e
-        new_installation
+        run_installation_flow new_installation_flow
         rc=$?
         set -e
         case "$rc" in
