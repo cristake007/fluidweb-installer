@@ -33,9 +33,56 @@ instance_check_runtime_target() (
   fi
 )
 
+# Privileged creation is limited to the standard runtime location under a
+# root-controlled path. Never delegate arbitrary custom paths to sudo.
+instance_trusted_runtime_parent() {
+  local path metadata owner mode canonical
+  for path in / /opt /opt/fluidweb; do
+    if [[ "$path" == /opt/fluidweb && ! -e "$path" && ! -L "$path" ]]; then continue; fi
+    canonical="$(realpath -e -- "$path" 2>/dev/null)" || return 1
+    [[ "$canonical" == "$path" && -d "$path" ]] || return 1
+    metadata="$(stat -c '%u %a' -- "$path" 2>/dev/null)" || return 1
+    read -r owner mode <<< "$metadata"
+    [[ "$owner" == 0 && "$mode" =~ ^[0-7]{3,4}$ ]] || return 1
+    (( (8#$mode & 8#22) == 0 )) || return 1
+  done
+}
+
+# Read-only classification. A pre-existing user-owned empty target needs no
+# write permission on its parent. The caller validates the target and Git paths.
+instance_runtime_plan() {
+  local directory="$1" name="$2" parent canonical
+  parent="${directory%/*}"
+  parent="${parent:-/}"
+  if [[ -e "$parent" || -L "$parent" ]]; then
+    if ! canonical="$(realpath -e -- "$parent" 2>/dev/null)" ||
+       [[ "$canonical" != "$parent" || ! -d "$parent" || ! -r "$parent" || ! -x "$parent" ]]; then
+      printf '%s\n' 'Runtime parent must be an accessible directory without symlink traversal.' >&2
+      return 1
+    fi
+    if [[ -d "$directory" || -w "$parent" ]]; then
+      printf '%s\n' direct
+      return 0
+    fi
+  fi
+  if [[ "$directory" != "/opt/fluidweb/$name" ]] || ! instance_trusted_runtime_parent; then
+    printf '%s\n' 'Choose a writable runtime parent. Automatic privileged creation is limited to /opt/fluidweb/<instance-name> under a root-controlled path.' >&2
+    return 1
+  fi
+  if [[ -e "$directory" || -L "$directory" ]]; then
+    printf '%s\n' 'Existing runtime paths will not be taken over through sudo.' >&2
+    return 1
+  fi
+  if (( EUID == 0 )); then
+    printf '%s\n' create-base
+  else
+    printf '%s\n' sudo
+  fi
+}
+
 instance_validate() {
   local mode="$1" name="$2" directory="$3" domain="$4" port="$5" repo="$6"
-  local parent canonical root ancestor rc=0
+  local parent root ancestor plan rc=0 validation="${7:-strict}"
   case "$mode" in Development|Production) ;; *) printf '%s\n' 'Invalid environment.' >&2; return 1 ;; esac
   [[ "$name" =~ ^[a-z][a-z0-9_-]{1,62}$ ]] || { printf '%s\n' 'Invalid instance name.' >&2; return 1; }
   domain="${domain,,}"
@@ -49,8 +96,9 @@ instance_validate() {
   instance_check_runtime_target "$directory" || return 1
   parent="${directory%/*}"
   parent="${parent:-/}"
-  if ! canonical="$(realpath -e -- "$parent" 2>/dev/null)" || [[ "$canonical" != "$parent" || ! -d "$parent" || ! -w "$parent" || ! -x "$parent" ]]; then
-    printf '%s\n' 'Runtime parent must already exist, be writable and not traverse symlinks. Choose another directory.' >&2; return 1
+  plan="$(instance_runtime_plan "$directory" "$name")" || return 1
+  if [[ "$validation" != plan && "$plan" != direct ]]; then
+    printf '%s\n' 'Runtime directory must be prepared before configuration is written.' >&2; return 1
   fi
   if ! root="$(realpath -e -- "$repo" 2>/dev/null)"; then
     printf '%s\n' 'Cannot identify the source repository.' >&2; return 1
@@ -73,6 +121,38 @@ instance_validate() {
     1) printf 'Upstream port %s already has a TCP listener.\n' "$port" >&2; return 1 ;;
     *) printf 'Cannot verify availability of upstream port %s.\n' "$port" >&2; return 1 ;;
   esac
+}
+
+# Called only after Install and explicit consent when sudo is required.
+# mkdir never adopts an existing target; chown is limited to the newly created
+# child under the verified root-controlled runtime base.
+instance_prepare_runtime_path() {
+  local mode="$1" name="$2" directory="$3" domain="$4" port="$5" repo="$6"
+  local approval="${7:-none}" plan group
+  instance_validate "$mode" "$name" "$directory" "$domain" "$port" "$repo" plan || return 1
+  plan="$(instance_runtime_plan "$directory" "$name")" || return 1
+  case "$plan" in
+    direct) return 0 ;;
+    create-base)
+      mkdir -m 755 -- /opt/fluidweb || return 1 ;;
+    sudo)
+      if [[ "$approval" != sudo ]]; then
+        printf '%s\n' 'Runtime preparation requires explicit sudo approval.' >&2; return 1
+      fi
+      group="$(id -g)" || return 1
+      if [[ ! -e /opt/fluidweb && ! -L /opt/fluidweb ]]; then
+        sudo -- mkdir -m 755 -- /opt/fluidweb || return 1
+      fi
+      instance_trusted_runtime_parent || return 1
+      # Do not chown an existing directory, even if it is empty.
+      sudo -- mkdir -m 700 -- "$directory" || return 1
+      if ! sudo -- chown --no-dereference -- "$EUID:$group" "$directory"; then
+        printf 'Could not assign ownership of the newly created directory: %s. Existing files were not removed.\n' "$directory" >&2
+        return 1
+      fi ;;
+    *) return 1 ;;
+  esac
+  instance_validate "$mode" "$name" "$directory" "$domain" "$port" "$repo"
 }
 
 instance_write_secret() {

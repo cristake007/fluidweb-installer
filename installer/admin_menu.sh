@@ -56,7 +56,7 @@ select_docker_access() {
 }
 
 installation_prepare() {
-  local mode="$1" name="$2" directory="$3" domain="$4" port="$5" error
+  local mode="$1" name="$2" directory="$3" domain="$4" port="$5" error plan choice approval=none
   local -a stages=('Linux / upstream validation' 'Docker daemon access' 'Docker Compose' \
     'Instance configuration' 'Database' 'Backend' 'Frontend' \
     'Nginx virtual host' 'Platform health check')
@@ -64,7 +64,7 @@ installation_prepare() {
   printf '%-22s %s\n' 'Instance:' "$name" 'Domain:' "$domain" \
     'Nginx upstream:' "127.0.0.1:$port" 'Runtime directory:' "$directory"
   printf '\n'
-  if ! error="$(instance_validate "$mode" "$name" "$directory" "$domain" "$port" "$SCRIPT_DIR/.." 2>&1)"; then
+  if ! error="$(instance_validate "$mode" "$name" "$directory" "$domain" "$port" "$SCRIPT_DIR/.." plan 2>&1)"; then
     echo_error "$error"; pause; return 0
   fi
   if [[ "$(uname -s 2>/dev/null)" != Linux ]]; then
@@ -74,6 +74,24 @@ installation_prepare() {
   if ! docker_compose_probe "$DOCKER_ACCESS"; then
     echo_error 'Docker Compose plugin is unavailable. Dependency installation is not implemented yet.'
     pause; return 0
+  fi
+  if ! plan="$(instance_runtime_plan "$directory" "$name" 2>&1)"; then
+    echo_error "$plan"; pause; return 0
+  fi
+  if [[ "$plan" == sudo ]]; then
+    if [[ ! -t 0 || ! -t 1 ]] || ! type -P sudo >/dev/null 2>&1; then
+      echo_error 'Runtime preparation requires interactive sudo. Choose a writable runtime parent.'
+      pause; return 0
+    fi
+    echo_info 'The runtime parent is missing or not writable by the current user.'
+    printf '%s\n\n' "Prepare $directory using sudo?" 
+    menu_select choice back 'sudo|Prepare runtime directory with sudo' 'back|Cancel' || return 0
+    [[ "$choice" == sudo ]] || return 130
+    approval=sudo
+  fi
+  # sudo owns password entry; do not capture its interactive output or password.
+  if ! instance_prepare_runtime_path "$mode" "$name" "$directory" "$domain" "$port" "$SCRIPT_DIR/.." "$approval"; then
+    echo_error 'Runtime directory preparation failed.'; pause; return 0
   fi
   # All interactive prompts occur before progress begins, preserving row positions.
   ui_progress_init "${stages[@]}"
@@ -154,7 +172,7 @@ new_installation_flow() {
       continue
     fi
     port=$((10#$port))
-    if ! error="$(instance_validate "$mode" "$name" "$directory" "$domain" "$port" "$SCRIPT_DIR/.." 2>&1)"; then
+    if ! error="$(instance_validate "$mode" "$name" "$directory" "$domain" "$port" "$SCRIPT_DIR/.." plan 2>&1)"; then
       echo_error "$error"
       pause
       continue

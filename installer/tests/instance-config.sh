@@ -62,4 +62,26 @@ if instance_validate Development fluidweb-dev "$fixture/runtime-link" fluidweb.l
 mkdir "$fixture/other-git/empty"
 if error="$(instance_validate Development fluidweb-dev "$fixture/other-git/empty" fluidweb.localhost 8080 "$fixture/repo" 2>&1)"; then exit 1; fi
 [[ "$error" == *"$fixture/other-git"* ]]
-printf '%s\n' 'Instance configuration tests passed.'
+# Planning and direct preparation must not create files before Install.
+instance_validate Development fluidweb-test "$fixture/planned" fluidweb.localhost 8080 "$fixture/repo" plan
+[[ ! -e "$fixture/planned" ]]
+instance_prepare_runtime_path Development fluidweb-test "$fixture/planned" fluidweb.localhost 8080 "$fixture/repo" none
+[[ ! -e "$fixture/planned" ]]
+# Exercise the sudo orchestration with stubs, never using real sudo in the suite.
+(
+  instance_validate() { return 0; }
+  instance_runtime_plan() { printf '%s\n' sudo; }
+  instance_trusted_runtime_parent() { return 0; }
+  sudo() { printf '%s\n' "$*" >> "$fixture/sudo.calls"; }
+  if instance_prepare_runtime_path Development fluidweb-test /opt/fluidweb/fluidweb-test fluidweb.localhost 8080 "$fixture/repo" none 2>/dev/null; then exit 1; fi
+  [[ ! -e "$fixture/sudo.calls" ]]
+  instance_prepare_runtime_path Development fluidweb-test /opt/fluidweb/fluidweb-test fluidweb.localhost 8080 "$fixture/repo" sudo
+  grep -Fxq -- '-- mkdir -m 700 -- /opt/fluidweb/fluidweb-test' "$fixture/sudo.calls"
+  grep -Fxq -- "-- chown --no-dereference -- $EUID:$(id -g) /opt/fluidweb/fluidweb-test" "$fixture/sudo.calls"
+  if grep -Fxq -- "-- chown --no-dereference -- $EUID:$(id -g) /opt/fluidweb" "$fixture/sudo.calls"; then exit 1; fi
+  : > "$fixture/sudo.calls"
+  sudo() { printf '%s\n' "$*" >> "$fixture/sudo.calls"; return 1; }
+  if instance_prepare_runtime_path Development fluidweb-test /opt/fluidweb/fluidweb-test fluidweb.localhost 8080 "$fixture/repo" sudo 2>/dev/null; then exit 1; fi
+  if grep -q chown "$fixture/sudo.calls"; then exit 1; fi
+)
+printf '%s\n' 'Instance configuration tests passed.' 
