@@ -1,0 +1,34 @@
+name: Installer Java foundation
+on:
+  push:
+    branches: [dev]
+    paths: ['install.sh', 'installer/**', 'backend/**', 'docker/backend/**', 'compose.yaml', '.github/workflows/installer-java.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  installer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        operator: [standard, root]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run existing installer regression tests
+        run: |
+          for test in installer/tests/*.sh; do
+            case "$test" in */backend-docker.sh) continue;; esac
+            bash "$test"
+          done
+      - name: Real Docker development installation and clean reinstall
+        run: |
+          if [ "${{ matrix.operator }}" = root ]; then
+            # A separate root-owned test checkout; never change ownership of the runner repository.
+            test_root="$(mktemp -d)"
+            tar -C "$GITHUB_WORKSPACE" --exclude=.git -cf - . | sudo tar -C "$test_root" --no-same-owner -xf -
+            sudo bash "$test_root/installer/tests/backend-docker.sh" --disposable
+          else
+            bash installer/tests/backend-docker.sh --disposable
+          fi

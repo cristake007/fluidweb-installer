@@ -2,39 +2,38 @@ services:
   backend:
     build:
       context: ${FLUIDWEB_BACKEND_BUILD:?FLUIDWEB_BACKEND_BUILD is required}
-    user: "${FLUIDWEB_BACKEND_UID:?}:${FLUIDWEB_BACKEND_GID:?}"
     restart: unless-stopped
+    init: true
+    stdin_open: true
+    tty: true
     working_dir: /app
     environment:
-      APP_ENV: dev
-      APP_DEBUG: "1"
-      HOME: /tmp
-      COMPOSER_HOME: /tmp/composer
+      FLUIDWEB_RUNTIME_UID: ${FLUIDWEB_BACKEND_UID:?FLUIDWEB_BACKEND_UID is required}
+      FLUIDWEB_RUNTIME_GID: ${FLUIDWEB_BACKEND_GID:?FLUIDWEB_BACKEND_GID is required}
+    ports:
+      - "127.0.0.1:${FLUIDWEB_BACKEND_PORT:?FLUIDWEB_BACKEND_PORT is required}:9080"
     volumes:
       - type: bind
         source: ${FLUIDWEB_BACKEND_SOURCE:?FLUIDWEB_BACKEND_SOURCE is required}
         target: /app
+        read_only: true
       - type: bind
-        source: ./backend-vendor
-        target: /app/vendor
+        source: ./backend-work/cache
+        target: /cache
       - type: bind
-        source: ./backend-var
-        target: /app/var
-      - type: bind
-        source: ./run
-        target: /run/fluidweb
+        source: ./backend-work/target
+        target: /app/target
+    tmpfs:
+      - /run/fluidweb:mode=0755
     secrets:
       - database-password
-      - app-secret
     healthcheck:
-      test: ["CMD", "php", "-r", "$$s=@stream_socket_client('unix:///run/fluidweb/php-fpm.sock'); exit(is_resource($$s)?0:1);"]
+      test: ["CMD", "curl", "-fsS", "--max-time", "10", "http://127.0.0.1:9080/api/health/ready"]
       interval: 5s
-      timeout: 5s
-      retries: 12
-      start_period: 10s
+      timeout: 15s
+      retries: 20
+      start_period: 180s
 
 secrets:
   database-password:
     file: ./secrets/database-password
-  app-secret:
-    file: ./secrets/app-secret

@@ -1,3 +1,4 @@
+/target/
 /vendor/
 /var/
 /.env.local

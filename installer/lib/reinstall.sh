@@ -62,16 +62,28 @@ reinstall_check_runtime() (
     fi
   done
   if [[ -f "$directory/compose.backend.yaml" ]]; then
-    cmp -s "$root/installer/templates/compose/backend.yaml" "$directory/compose.backend.yaml" || return 1
+    cmp -s "$root/installer/templates/compose/backend.yaml" "$directory/compose.backend.yaml" ||
+      cmp -s "$root/installer/templates/compose/legacy/php-backend.yaml" "$directory/compose.backend.yaml" || return 1
   elif [[ -e "$directory/backend.log" || -e "$directory/backend.ready" ]]; then
     return 1
   fi
-  for file in backend-vendor backend-var run; do
+  for file in backend-vendor backend-var run backend-work; do
     file="$directory/$file"
     if [[ -e "$file" || -L "$file" ]]; then
       [[ -d "$file" && ! -L "$file" && -O "$file" ]] || return 1
     fi
   done
+  if [[ -d "$directory/backend-work" ]]; then
+    [[ "$(stat -c %a -- "$directory/backend-work")" == 700 ]] || return 1
+    for file in cache target; do
+      file="$directory/backend-work/$file"
+      if [[ -e "$file" || -L "$file" ]]; then
+        [[ -d "$file" && ! -L "$file" ]] || return 1
+        value="$(stat -c %u -- "$file")" || return 1
+        [[ "$value" == "$EUID" || ( "$EUID" == 0 && "$value" == 10001 ) ]] || return 1
+      fi
+    done
+  fi
   if [[ -e "$directory/run/php-fpm.sock" || -L "$directory/run/php-fpm.sock" ]]; then
     [[ -S "$directory/run/php-fpm.sock" && ! -L "$directory/run/php-fpm.sock" && -O "$directory/run/php-fpm.sock" ]] || return 1
   fi

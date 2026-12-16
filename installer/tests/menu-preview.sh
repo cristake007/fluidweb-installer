@@ -36,22 +36,25 @@ cat > "$fixture/bin/nginx" <<'STUB'
 STUB
 chmod +x "$fixture/bin/docker" "$fixture/bin/ss" "$fixture/bin/nginx"
 export PATH="$fixture/bin:$PATH"
-# Backend bootstrap writes into a disposable workspace, never the real repository.
+# Java backend provisioning uses a disposable workspace, never the real repository.
 mkdir -p "$fixture/repository/backend" "$fixture/repository/docker/backend"
 cp "$ROOT/install.sh" "$ROOT/compose.yaml" "$fixture/repository/"
 cp -a "$ROOT/installer" "$fixture/repository/"
-cp "$ROOT/backend/composer.json" "$fixture/repository/backend/"
-cp "$ROOT/docker/backend/Dockerfile" "$ROOT/docker/backend/pool.conf" "$fixture/repository/docker/backend/"
+cp -a "$ROOT/backend/pom.xml" "$ROOT/backend/src" "$fixture/repository/backend/"
+cp "$ROOT/docker/backend/Dockerfile" "$ROOT/docker/backend/entrypoint.sh" "$fixture/repository/docker/backend/"
 ROOT="$fixture/repository"
 export FAKE_BACKEND_SOURCE="$ROOT/backend"
 printf -v input 'new\ndevelopment\n\n%s\n\n\ninstall\nback\n' "$fixture/dev"
 out="$(run_menu "$input")"
 assert_contains "$out" 'Development / Review'
+assert_contains "$out" 'Java / Open Liberty'
 assert_contains "$out" 'http://fluidweb.localhost'
 assert_contains "$out" '127.0.0.1:8080'
 assert_contains "$out" 'PostgreSQL and Development backend are ready.'
 assert_contains "$out" 'Frontend and Nginx are not installed yet. Application schema is not initialized.'
 [[ "$(cat "$fixture/dev/backend.ready")" == BACKEND_STATE=ready ]]
+grep -qx "FLUIDWEB_BACKEND_UID=$([[ $(id -u) == 0 ]] && echo 10001 || id -u)" "$fixture/dev/backend.env"
+grep -qx 'FLUIDWEB_BACKEND_PORT=9080' "$fixture/dev/backend.env"
 [[ -f "$fixture/dev/instance.conf" && -f "$fixture/dev/secrets/database-password" && -f "$fixture/dev/database.ready" ]]
 assert_absent "$out" 'Installation preview completed.'
 printf -v input 'new\nproduction\n\n%s\napp.example.com\n\ninstall\nback\n' "$fixture/prod"

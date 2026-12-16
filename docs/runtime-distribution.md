@@ -1,6 +1,6 @@
 # Runtime și distribuție — FluidWeb
 
-**Stare: ACCEPTED — revizie Java, 2026-12-16.** Înlocuiește runtime-ul PHP-FPM și transportul FastCGI. Păstrează topologia, monorepo, modelul unui singur release de aplicație și Nginx pe host. Implementarea installerului pentru Java rămâne deschisă.
+**Stare: ACCEPTED — revizie Java, 2026-12-16.** Înlocuiește runtime-ul PHP-FPM și transportul FastCGI. Păstrează topologia, monorepo, modelul unui singur release de aplicație și Nginx pe host. Provisioning-ul Java minimal este introdus; validarea și lifecycle-ul complet rămân deschise.
 
 ## Stack și versiuni
 
@@ -46,4 +46,4 @@ Următorul increment: înlocuirea bootstrapului Symfony/Composer și a imaginii 
 
 ### Starea repository-ului
 
-backend/composer.json, docker/backend/ și template-urile/funcțiile installerului PHP existente sunt artefacte temporare ale baseline-ului anterior. Nu sunt runtime-ul țintă și nu sunt declarate migrate prin această revizie de documentație. Următorul task le înlocuiește controlat; nu se importă cod PoC în produs. Vezi [planul fundației](foundation-plan.md) și [installer](installation.md).
+Workspace-ul Maven minimal și Dockerfile-ul Development Java înlocuiesc artefactele PHP. `backend.env` consemnează portul HTTP separat și identitatea numerică a procesului; cache și target separate de surse. Template-ul PHP anterior este păstrat doar pentru recunoașterea sigură a instanțelor istorice la Clean reinstall. Nicio implementare de manageri sau extensii în acest increment; verificarea reală și Production rămân deschise. Vezi [planul fundației](foundation-plan.md) și [installer](installation.md).

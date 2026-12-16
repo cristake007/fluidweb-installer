@@ -1,6 +1,6 @@
 # FluidWeb — documentația core-ului
 
-**Stare:** proiect nou, pornit de la zero, 2026-12-16. Repository-ul conține documentația și installerul incremental; aplicația nu este încă inițializată. Nu migrăm codul, schema sau installerul din FluidWeb-old. Păstrăm deciziile funcționale aprobate; Java + Open Liberty + Felix + jOOQ sunt selectate după PoC; realizarea lor în FluidWeb trebuie demonstrată. Installerul și fișierele PHP existente sunt în tranziție.
+**Stare:** proiect nou, pornit de la zero, 2026-12-16. Repository-ul conține documentația și installerul incremental; aplicația nu este încă inițializată. Nu migrăm codul, schema sau installerul din FluidWeb-old. Păstrăm deciziile funcționale aprobate; Java + Open Liberty + Felix + jOOQ sunt selectate după PoC; realizarea lor în FluidWeb trebuie demonstrată. Installerul include etapa backend Java minimală; validarea reală și lifecycle-ul complet rămân deschise.
 
 ## Documentație activă
 

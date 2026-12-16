@@ -1,12 +1,11 @@
-FROM php:8.6.0-fpm-trixie
+FROM maven:3.9.15-eclipse-temurin-21-noble
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends git libpq-dev unzip \
-    && docker-php-ext-install -j"$(nproc)" pdo_pgsql \
+    && apt-get install -y --no-install-recommends curl util-linux \
     && rm -rf /var/lib/apt/lists/*
 
-COPY --from=composer:2.11.4 /usr/bin/composer /usr/local/bin/composer
-
+COPY entrypoint.sh /usr/local/bin/fluidweb-dev-entrypoint
+RUN chmod 0755 /usr/local/bin/fluidweb-dev-entrypoint
 WORKDIR /app
-
-COPY pool.conf /usr/local/etc/php-fpm.d/zz-fluidweb.conf
+ENTRYPOINT ["/usr/local/bin/fluidweb-dev-entrypoint"]
+CMD ["mvn", "-B", "-Dmaven.repo.local=/cache/repository", "liberty:dev", "-DserverStartTimeout=240"]

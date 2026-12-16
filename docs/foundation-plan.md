@@ -41,4 +41,4 @@ Reproduce în FluidWeb cerințele critice demonstrate în [PoC Java și Angular]
 
 ## Tranziție tehnologică
 
-Revizia Java nu finalizează fundația. Installerul, Compose și artefactele PHP existente trebuie adaptate în următorul increment, păstrând verificările și lifecycle-ul PostgreSQL. Nu importăm fixture-urile PoC în produs.
+Revizia Java nu finalizează fundația. Etapa backend Java minimală înlocuiește provisioning-ul PHP, păstrând verificările și lifecycle-ul PostgreSQL. Validarea reală root/standard, hot reload, frontend și Nginx rămân deschise. Nu importăm fixture-urile PoC în produs.

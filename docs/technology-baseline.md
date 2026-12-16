@@ -1,6 +1,6 @@
 # Stack tehnologic
 
-**Stare: ACCEPTED — 2026-12-16.** Product owner a aprobat trecerea la Java după probele de fezabilitate. Înlocuiește baseline-ul PHP/Symfony/Doctrine DBAL. Nu există încă aplicația Java în FluidWeb; installerul și fișierele runtime existente sunt în tranziție.
+**Stare: ACCEPTED — 2026-12-16.** Product owner a aprobat trecerea la Java după probele de fezabilitate. Înlocuiește baseline-ul PHP/Symfony/Doctrine DBAL. Există workspace-ul Java minimal și provisioning-ul Development; managerii și extensiile nu sunt implementate. Validarea Docker și lifecycle-ul complet rămân deschise.
 
 | Strat | Tehnologie / direcție | Observații |
 |---|---|---|
