@@ -2,11 +2,11 @@
 
 **Stare: DRAFT — contract țintă, nu dovadă de implementare.**
 
-PostgreSQL, DBAL comparator/introspecție; engine gestionează intenția, proprietatea și siguranța evoluției tabelelor fizice.
+PostgreSQL, introspecție jOOQ/JDBC și comparație de schemă controlată de engine; engine gestionează intenția, proprietatea și siguranța evoluției tabelelor fizice.
 
-## Cod existent de evaluat (app/src/)
+## Referință de implementare
 
-Platform/Metadata/DynamicSchemaManager.php, RelationshipSchemaManager.php, ResolvedSchemaMaterializer.php, MaterializationStateStore.php; Platform/Database/PostgreSqlSchemaDialect.php.
+Codul FluidWeb-old rămâne exclusiv referință istorică în legacy; nu este candidat la import. Vezi [PoC Java](../java-feasibility.md) pentru dovezi restrânse și limite.
 
 ## Criterii preliminare de acceptare
 

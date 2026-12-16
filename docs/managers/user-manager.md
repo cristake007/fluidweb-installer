@@ -1,8 +1,8 @@
 # User Manager
 
-**Stare: DRAFT — contract funcțional; deciziile aprobate sunt păstrate, implementarea PHP trebuie verificată.**
+**Stare: DRAFT — contract funcțional; deciziile aprobate sunt păstrate, implementarea Java în FluidWeb trebuie verificată.**
 
-> Sursă: [contractul anterior](https://github.com/cristake007/springbot-test/blob/e6ce193d73ac0298ed033021044ce1b09efb4ae3/docs/managers/user-manager.md). Deciziile funcționale nu constituie dovadă de implementare în FluidWeb. Detaliile legate de fostul stack Java sunt supersedate de [technology-baseline.md](../technology-baseline.md).
+> Sursă: [contractul anterior](https://github.com/cristake007/springbot-test/blob/e6ce193d73ac0298ed033021044ce1b09efb4ae3/docs/managers/user-manager.md). Deciziile funcționale nu constituie dovadă de implementare în FluidWeb. Detaliile de implementare ale stack-ului istoric Spring Boot/PF4J/JPA sau PHP sunt supersedate de [technology-baseline.md](../technology-baseline.md).
 
 ## Scop
 Utilizatori și autentificare.
@@ -22,7 +22,7 @@ Revocare, conturi active/inactive, identitate consistentă.
 
 **Stare: ACCEPTED — aprobată de product owner la 2026-12-15.**
 
-- User rămâne o entitate statică fundamentală a core-ului, cu schema statică versionată. Implementarea PHP/DBAL și integrarea cu extensiile necesită validare (revizie tehnică USR-001).
+- User rămâne o entitate statică fundamentală a core-ului, cu schema statică versionată. Implementarea Java/jOOQ și integrarea cu extensiile necesită validare în FluidWeb (revizie tehnică USR-001). PoC-ul confirmă extensibilitatea unei entități fundamentale fără schimbarea core-ului, nu modelul complet User.
 - Identitatea și autentificarea nu depind de disponibilitatea Entity Manager sau de metadata dinamică.
 - Entitatea User trebuie să poată beneficia ulterior de câmpuri personalizate, metadata și layout-uri dinamice, în limitele contractelor aprobate. Câmpurile fundamentale de identitate și securitate rămân protejate.
 - Mecanismul concret de extensibilitate, câmpurile statice și contractele API rămân de stabilit. Decizia nu se extinde automat la Role sau Team.
@@ -77,11 +77,11 @@ Tipul String al câmpului phone permite reprezentarea prefixelor internaționale
 
 **Stare: ACCEPTED — aprobată de product owner la 2026-12-15.**
 
-- Autentificarea interactivă utilizează sesiuni server-side persistente în PostgreSQL; integrarea Symfony Security și stocarea sesiunilor trebuie validate (revizie tehnică USR-005).
+- Autentificarea interactivă utilizează sesiuni server-side persistente în PostgreSQL; Open Liberty sessionDatabase-1.0 este mecanismul de persistență JDBC probat cu PostgreSQL; integrarea autentificării și autorizării reale trebuie validată (revizie tehnică USR-005).
 - Browserul utilizează cookie-uri de sesiune protejate; tokenurile de autentificare nu sunt păstrate în localStorage. Protecția CSRF rămâne obligatorie pentru cererile relevante.
 - Logout-ul invalidează sesiunea. Revocarea individuală și invalidarea sesiunilor la dezactivarea contului trebuie implementate explicit și verificate, nu presupuse ca efect automat al persistenței JDBC.
 - Sesiunile pot supraviețui repornirii backendului, în limitele expirării și compatibilității release-ului.
-- Nu se introduce Redis sau alt serviciu pentru sesiuni. Schema de sesiuni se gestionează prin migrările statice ale core-ului; mecanismul PHP este de validat.
+- Nu se introduce Redis sau alt serviciu pentru sesiuni. Schema de sesiuni se gestionează prin migrările statice ale core-ului; mecanismul nativ Liberty și schema controlată se validează în implementarea FluidWeb; nu se presupune auto-DDL implicit în Production.
 - Durata sesiunilor, politica sesiunilor simultane, configurația cookie-urilor și mecanismul de autentificare API User rămân de stabilit separat.
 
 ### USR-006 — Politica sesiunilor interactive
@@ -101,9 +101,9 @@ Tipul String al câmpului phone permite reprezentarea prefixelor internaționale
 
 - Opțiunea Remember me este disponibilă de la prima versiune a autentificării interactive și este debifată implicit.
 - Durata implicită a autentificării persistente este de 30 de zile, configurabilă prin Settings Manager; administratorul poate dezactiva global funcționalitatea.
-- Autentificarea persistentă folosește credențiale persistente în PostgreSQL și cookie protejat; implementarea Symfony trebuie validată. La expirarea sesiunii normale, o credențială Remember me încă validă poate iniția o nouă sesiune; limitele de 30 de minute și 24 de ore se aplică fiecărei sesiuni conform USR-006.
+- Autentificarea persistentă folosește credențiale persistente în PostgreSQL și cookie protejat; implementarea Jakarta/Open Liberty și contractul de token persistent trebuie validate. La expirarea sesiunii normale, o credențială Remember me încă validă poate iniția o nouă sesiune; limitele de 30 de minute și 24 de ore se aplică fiecărei sesiuni conform USR-006.
 - Logout-ul și revocarea unei sesiuni trebuie să împiedice reautentificarea automată prin credențiala persistentă asociată dispozitivului. Schimbarea parolei, dezactivarea contului și revocarea tuturor sesiunilor invalidează toate credențialele persistente aferente.
-- Durata de 30 de zile reprezintă politica aprobată; semantica exactă a expirării (absolută sau glisantă), rotația credențialelor, efectul dezactivării globale și corelarea sesiunilor cu credențialele persistente trebuie definite și testate înainte de implementare. Nu se presupune că toate aceste comportamente sunt oferite automat de Symfony Security.
+- Durata de 30 de zile reprezintă politica aprobată; semantica exactă a expirării (absolută sau glisantă), rotația credențialelor, efectul dezactivării globale și corelarea sesiunilor cu credențialele persistente trebuie definite și testate înainte de implementare. Nu se presupune că toate aceste comportamente sunt oferite automat de Open Liberty sau de persistența HTTP a sesiunii.
 
 ### USR-008 — Politica parolelor
 
@@ -229,7 +229,7 @@ Tipul String al câmpului phone permite reprezentarea prefixelor internaționale
 - Autentificarea locală și MFA TOTP sunt implementate în prima versiune conform deciziilor anterioare. Passkeys/WebAuthn și SSO sunt cerințe explicite pentru o etapă ulterioară; OIDC, SAML 2.0 și LDAP/Active Directory sunt direcții de integrare, fără aprobare implicită a implementării tuturor simultan.
 - Identitatea internă User, identificată prin UUID stabil, este independentă de username, credențiale și furnizorul/metoda de autentificare. Identitățile externe și credențialele suplimentare trebuie să poată fi asociate ulterior unui cont intern, fără înlocuirea lui.
 - Autentificarea, identitatea, autorizarea și gestionarea sesiunilor au responsabilități distincte. Adăugarea unei metode de autentificare nu trebuie să necesite rescrierea modelului User, a autorizării prin Role Manager sau a mecanismului comun de sesiuni.
-- Se utilizează punctele de extensie și mecanismele oficiale Symfony Security, cu fezabilitatea verificată, fără dezvoltarea preventivă a unui framework propriu de autentificare și fără introducerea unor dependențe SSO/WebAuthn neutilizate.
+- Se utilizează punctele de extensie și mecanismele oficiale Jakarta/Open Liberty, cu fezabilitatea verificată, fără dezvoltarea preventivă a unui framework propriu de autentificare și fără introducerea unor dependențe SSO/WebAuthn neutilizate.
 - Fluxurile de login și contractele frontend-backend nu trebuie să presupună că fiecare autentificare interactivă necesită username și parolă locală. Politicile MFA, recuperarea, asocierea sigură a identităților externe și deconectarea federată se vor particulariza pentru metodele viitoare.
 - Criteriu arhitectural de acceptare: înainte de aprobarea implementării User Manager, se verifică prin revizuirea contractelor și a punctelor de extensie că Passkeys/WebAuthn și SSO pot fi integrate ulterior fără refactorizarea fundamentală a identității, sesiunilor și autorizării. Nu se pretinde validare funcțională a integrărilor încă neimplementate.
 
@@ -392,7 +392,7 @@ Tipul String al câmpului phone permite reprezentarea prefixelor internaționale
 
 ## Revizie tehnică obligatorie
 
-USR-001, USR-005, USR-007 și USR-018 păstrează scopul funcțional; implementările JPA, Flyway, Spring Security și Spring Session JDBC din versiunea istorică nu mai sunt contracte active. Nu trata mecanismele Symfony propuse drept deja validate. Migrarea identificatorilor ULID, modelului de sesiuni și conturilor existente necesită o decizie separată. Nu schimba comportamentul autentificării în slice-ul de reorganizare.
+USR-001, USR-005, USR-007 și USR-018 păstrează scopul funcțional; implementările JPA, Flyway, Spring Security și Spring Session JDBC din versiunea istorică nu mai sunt contracte active. PoC-ul Java a demonstrat persistența sesiunii, CSRF, expirarea și revocarea în fixture sintetic; mecanismul complet de autentificare FluidWeb rămâne neimplementat. Migrarea identificatorilor ULID, modelului de sesiuni și conturilor existente necesită o decizie separată. Nu schimba comportamentul autentificării în slice-ul de reorganizare.
 
 ## Decizii deschise
 SSO, MFA, sesiuni/tokenuri, recuperare.

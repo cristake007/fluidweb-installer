@@ -4,9 +4,9 @@
 
 Persistență explicită, CRUD și relații, tipuri, tranzacții, operațiuni bulk și concurență optimistă. Fără Unit of Work, Identity Map sau clase generate ca cerință inițială.
 
-## Cod existent de evaluat (app/src/)
+## Referință de implementare
 
-Platform/Record/RecordStore.php, PostgreSqlRecordStore.php, RecordDefinition.php, GenericRecordService.php (granița aplicației), RecordMetadataProjector.php (consum UI).
+Codul FluidWeb-old rămâne exclusiv referință istorică în legacy; nu este candidat la import. Vezi [PoC Java](../java-feasibility.md) pentru dovezi restrânse și limite.
 
 ## Criterii preliminare de acceptare
 

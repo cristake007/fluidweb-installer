@@ -1,50 +1,49 @@
 # Runtime și distribuție — FluidWeb
 
-**Stare: ACCEPTED — 2026-12-16.** Decizii ale product owner-ului. Înlocuiește detaliile de topologie și nomenclatură anterioare. Implementarea și probele nu sunt presupuse finalizate.
+**Stare: ACCEPTED — revizie Java, 2026-12-16.** Înlocuiește runtime-ul PHP-FPM și transportul FastCGI. Păstrează topologia, monorepo, modelul unui singur release de aplicație și Nginx pe host. Implementarea installerului pentru Java rămâne deschisă.
 
 ## Stack și versiuni
 
-| Componentă | Baseline |
+| Componentă | Referință validată / selectată |
 |---|---|
-| PHP-FPM | 8.6.0, `php:8.6.0-fpm-trixie` |
-| Symfony | Skeleton, 8.2.1 |
-| Composer | 2.11.4, `composer:2.11.4` (build stage) |
-| Doctrine DBAL | 4.6.0 |
-| PostgreSQL | `postgres:18.7-trixie` |
-| Node.js | 26.15.0, `node:26.15.0-trixie` |
-| Angular / CLI | 22.3.3, standalone, SCSS |
-| NG-ZORRO | 22.2.1 |
-| Native Federation | @angular-architects/native-federation 22.3.x |
-| TypeScript | 6.0.x, intervalul compatibil cu Angular |
+| Java | 21 (Temurin în PoC) |
+| Open Liberty | 25.0.0.12 (PoC), Servlet 6.0, sessionDatabase-1.0 |
+| Maven | 3.9.15 (runner PoC), Liberty Maven Plugin 3.11.5 |
+| Apache Felix | 7.0.5 |
+| PostgreSQL JDBC | 42.7.8 |
+| jOOQ | 3.19.27 |
+| JSON Schema Validator (networknt) | 1.5.9 |
+| PostgreSQL | 18.7; installer existent postgres:18.7-trixie |
+| Node.js | 26.15.0 |
+| Angular / CLI | Angular 22, CLI 22.3.1 în PoC; patch-urile rezolvate se fixează la inițializare |
+| NG-ZORRO | 22.2.1 (baseline UI selectat anterior) |
+| Native Federation | @angular-architects/native-federation 22.3.1 în PoC |
+| TypeScript | 6.0.x, interval compatibil Angular |
 
-Fixăm patch-urile rămase și Composer în lockfiles după rezoluția reală a dependențelor; fără latest, beta/RC sau ignorarea peer dependencies. Versiuni selectate, nu dovadă de build. PHP și Symfony: [PHP releases](https://www.php.net/releases/), [Symfony 8.2](https://symfony.com/releases/8.2), [Symfony 8.2.1](https://symfony.com/blog/symfony-8-2-1-released). Frontend: [Angular compatibility](https://angular.dev/reference/versions), [NG-ZORRO v22](https://ng.ant.design/docs/migration-v22/en), [Node.js releases](https://nodejs.org/en/about/previous-releases), [Native Federation](https://native-federation.com/). Morph Data cere PHP ^8.4 și DBAL ^4.6 conform [composer.json](https://github.com/cristake007/morph-orm/blob/main/composer.json); integrarea efectivă este ulterioară.
-
-Nu folosim Symfony WebApp, Twig, Forms, Doctrine ORM, API Platform, Apache, Caddy, FrankenPHP, Tailwind sau Spartan. Nginx exclusiv pe host. REST/JSON same-origin.
+Versiunile Java și ale bibliotecilor sunt referințe ale PoC trecut, nu o cerință de a rămâne la patch-uri vechi. Verificarea suportului, compatibilității, licențelor, vulnerabilităților, tag-urilor/digestelor OCI și rezoluției reale precede aprobarea release-ului. Maven folosește POM, versiuni de pluginuri/dependențe fixate și build reproducibil; Angular folosește package-lock.json. Nu inventăm un lockfile Maven. Nu folosim latest, beta/RC sau ignorarea peer dependencies. Referințe: [PoC și POM](https://github.com/cristake007/springbot-test/tree/89dcee1f404c61a92b815b394e55c6e0c1985952/java-runtime-poc), [Open Liberty](https://openliberty.io/), [Apache Felix](https://felix.apache.org/), [jOOQ](https://www.jooq.org/), [Angular compatibility](https://angular.dev/reference/versions), [Native Federation](https://native-federation.com/).
 
 ## Development
 
-Trei servicii: `backend`, `frontend`, `db`. Workspace-uri canonice `backend/` și `frontend/`; Core este concept arhitectural, nu director sau serviciu. PHP-FPM execută Symfony, Angular CLI servește frontendul prin HTTP și WebSocket pentru hot reload. Nginx rutează direct API către PHP-FPM prin FastCGI și frontendul către portul loopback. Fără proxy Angular către PHP-FPM. Surse montate, cache-uri/dependențe separate, editarea obișnuită fără rebuild/restart.
+Trei servicii: backend, frontend, db. Workspace-uri canonice backend/ (Maven) și frontend/ (Angular CLI). Core este concept arhitectural, nu director sau serviciu. Open Liberty servește API HTTP; Angular CLI servește frontend HTTP/WebSocket. Nginx pe host rutează same-origin API către portul backend publicat exclusiv pe loopback și restul către frontend Development; db fără port publicat. Nu este necesar proxy API prin Angular. Surse montate, cache Maven/npm/node_modules separate. Liberty dev mode (liberty:dev) și Angular hot reload sunt direcția Development; recompilarea/redeploy-ul pentru editarea core-ului se validează, nu se confundă cu lifecycle-ul extensiilor, unde restart/redeploy este interzis în ambele medii.
 
 ## Production
 
-Două servicii: `fluidweb`, `db`. O singură imagine aplicație `ghcr.io/cristake007/fluidweb:<version>`, construită în GitHub Actions cu Symfony, vendor, PHP-FPM și Angular precompilat. PostgreSQL rămâne imagine separată. Nicio compilare, checkout Git, Node sau Composer necesar pe hostul Production.
+Două servicii: fluidweb, db. O singură imagine aplicație ghcr.io/cristake007/fluidweb:<version>, construită în GitHub Actions cu WAR, Open Liberty, runtime Java și Angular precompilat din același release. PostgreSQL separat. Niciun checkout Git, compilare, Maven, Node sau Java instalat nativ pe hostul Production.
 
-Urmăm principiul EspoCRM 10: codul core versionat în imagine; fișierele publice sunt sincronizate din imagine la instalare/actualizare pentru Nginx pe host, datele și extensiile în stocare persistentă separată. Fără server HTTP suplimentar. Frontend și backend provin din același release; imaginea și activele trebuie să rămână sincronizate. Nginx nu primește acces la surse sau secrete. Transportul FastCGI propus: socket Unix dedicat instanței; permisiunile și lifecycle-ul trebuie probate fără relaxarea protecției directorului privat. Distribuția exactă a fișierelor, backup/restore și actualizarea coordonată se implementează incremental înainte de release Production.
+Nginx este singurul punct public și nu se introduce un al doilea serviciu proxy/web server. Liberty servește HTTP intern pe loopback prin port publicat dedicat instanței. Păstrăm modelul de distribuție acceptat anterior: activele publice ale shell-ului pot fi sincronizate din imagine la instalare/upgrade și servite de Nginx, fără acces la surse sau secrete. Alternativa servirii shell-ului direct din WAR prin Nginx reverse proxy rămâne de decis înaintea implementării Production; în ambele cazuri există un singur artefact release, active sincronizate și same-origin. Activele extensiilor instalate dinamic trebuie furnizate din stocare persistentă conform registrului activ, fără rebuild imagine sau shell. Datele, extensiile, configurările și secretele persistă separat de imagine. Porturi, căi, sincronizarea atomică, TLS, backup/restore și upgrade se validează incremental.
 
 ## Extensii
 
-Model EspoCRM: ZIP construit în repository separat, PHP pregătit pentru distribuție și Angular precompilat independent. Native Federation este mecanismul ales pentru componente necunoscute la build-ul hostului. Metadata poate utiliza și componente generice. Instalare/activare/dezactivare/upgrade fără rebuild/restart al platformei; refresh al browserului este permis. Compatibilitatea SDK/dependențe, încărcarea dinamică și securitatea pachetelor se validează separat înaintea implementării funcționale; nu sunt blocaje pentru installer.
+Pachete independente construite în repository-uri separate: container de distribuție (format exact de aprobat), bundle-uri OSGi JAR precompilate, manifest/metadata JSON, migrări, traduceri, permisiuni și active Angular Native Federation precompilate independent. Core-ul WAR rămâne stabil; Felix încarcă și retrage serviciile prin SDK versionat. Registrul persistent și revizia metadata sunt autoritative; restaurarea după crash nu necesită reinstalarea manuală. Instalare/activare/dezactivare/upgrade/uninstall fără restart Liberty/JVM/core, fără redeploy WAR și fără rebuild shell. Browser refresh permis pentru lifecycle; ROL-014 impune reflectarea dinamică a autorizării fără refresh manual.
+
+Contractele de package signing, dependențe/versiuni, activare atomică, compensare, cereri în curs, purge, resurse și recuperare se definitivează în Extension/Metadata Manager. Codul este trusted, nu sandbox. PoC a validat mecanismele de bază; implementarea completă rămâne deschisă. Nu alegem Liberty native ESA/DS sau PF4J în locul Felix fără o decizie nouă.
 
 ## Installer
 
-Bash ANSI pregătește infrastructura; wizardul web Angular inițializează schema, datele obligatorii și administratorul cu token unic, fără să ceară iar parola DB. Nu inițializăm schema din installerul Bash. PostgreSQL și Clean reinstall DB-only au fost validate pe hostul utilizatorului. Următorul increment: workspace Symfony Skeleton în backend/, runtime PHP-FPM, Composer lockfile, DBAL și verificări reale, integrare în installer. Nu schimbăm comportamentul DB-only până când compatibilitatea Clean reinstall este demonstrată.
+Bash ANSI pregătește infrastructura; wizardul web Angular inițializează schema, datele obligatorii și administratorul cu token unic, fără să ceară iar parola DB. Nu inițializăm schema de aplicație din Bash. PostgreSQL și Clean reinstall DB-only au fost validate pe hostul product owner-ului.
 
-EspoCRM 10 este referință de implementare pentru mecanisme comune; nu importăm codul FluidWeb-old. Detaliile tehnice sunt validate incremental, fără redeschiderea deciziilor acceptate fără dovezi.
+Următorul increment: înlocuirea bootstrapului Symfony/Composer și a imaginii PHP-FPM cu workspace Maven, Liberty, JDK și configurație HTTP; build și readiness autentificată PostgreSQL, verificarea proxy-ului și lifecycle. Nu se modifică contractul funcțional DB-only deja validat; Clean reinstall extinde incremental resetarea completă Development. Backend Development se pregătește prin install.sh, fără comenzi Docker manuale. Production nu compilează. Nu se creează manageri sau extensii de business în Etapa 0.
 
-### Pregătire backend
+### Starea repository-ului
 
-Manifestul inițial și Dockerfile-ul PHP-FPM sunt în `backend/` și `docker/backend/`. Rezoluția reală Composer, generarea fișierelor Flex și integrarea în installer sunt nevalidate și nu sunt declarate finalizate. Vezi [backend/README.md](../backend/README.md).
-
-### Installer — clarificare product owner
-
-Clean reinstall este operațiunea de reinstalare a întregii aplicații; limitarea la PostgreSQL a fost numai incrementul temporar de test. Fiecare etapă adăugată installerului extinde și fluxul de reinstalare. Nu tratăm resetarea DB-only ca funcționalitate separată finală. Backend Development se pregătește prin installer, nu prin comenzi Docker manuale. Prima instalare fără lockfile generează workspace-ul Symfony și lockfiles, apoi instalările ulterioare le utilizează. Production nu compilează. Verificarea Docker reală pentru backend rămâne deschisă.
+backend/composer.json, docker/backend/ și template-urile/funcțiile installerului PHP existente sunt artefacte temporare ale baseline-ului anterior. Nu sunt runtime-ul țintă și nu sunt declarate migrate prin această revizie de documentație. Următorul task le înlocuiește controlat; nu se importă cod PoC în produs. Vezi [planul fundației](foundation-plan.md) și [installer](installation.md).

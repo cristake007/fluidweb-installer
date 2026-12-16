@@ -48,7 +48,7 @@ Initial rules should cover manager ownership, controller persistence, runtime bo
 
 ### Test discovery
 
-`tools/harness/run-php-smoke-tests.sh` discovers every `core/tests/*-smoke.php` test deterministically. Adding a smoke test no longer requires editing a CI list.
+Use Maven's native test discovery for Java unit and integration tests under `backend/src/test/java`, with exact Surefire/Failsafe conventions and versions to be validated in Stage 0. Adding a conventional test must not require editing a CI list. No smoke harness exists yet.
 
 ### Agent roles
 
@@ -74,7 +74,9 @@ For a local PR body:
 
 Application smoke tests run after the Docker development stack is up:
 
-    bash tools/harness/run-php-smoke-tests.sh
+    mvn -f backend/pom.xml verify
+
+The command is a target convention, executed inside the approved Development/CI environment after its Maven workspace and integration test configuration exist. No host Maven prerequisite.
 
 ## Repository settings still required
 

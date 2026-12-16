@@ -1,5 +1,7 @@
 # FluidWeb installer — foundation
 
+> **Java transition (2026-12-16):** [Runtime and distribution](../docs/runtime-distribution.md) supersedes the PHP/Composer/FastCGI backend target. This README still records the installer code as it exists before the Java adaptation. The PHP backend provisioning instructions below are historical implementation details, not the next implementation contract. PostgreSQL, instance management, menu/session log and safety requirements remain. Do not initialize a new Symfony workspace. The next task adapts the installer to Maven/Open Liberty and HTTP loopback.
+
 Run from the repository root:
 
 ```bash

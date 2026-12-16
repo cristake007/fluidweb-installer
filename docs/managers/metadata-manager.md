@@ -1,8 +1,8 @@
 # Metadata Manager
 
-**Stare: DRAFT — contract funcțional; deciziile aprobate sunt păstrate, implementarea PHP trebuie verificată.**
+**Stare: DRAFT — contract funcțional; deciziile aprobate sunt păstrate, implementarea Java în FluidWeb trebuie verificată.**
 
-> Sursă: [contractul anterior](https://github.com/cristake007/springbot-test/blob/e6ce193d73ac0298ed033021044ce1b09efb4ae3/docs/managers/metadata-manager.md). Deciziile funcționale nu constituie dovadă de implementare în FluidWeb. Detaliile legate de fostul stack Java sunt supersedate de [technology-baseline.md](../technology-baseline.md).
+> Sursă: [contractul anterior](https://github.com/cristake007/springbot-test/blob/e6ce193d73ac0298ed033021044ce1b09efb4ae3/docs/managers/metadata-manager.md). Deciziile funcționale nu constituie dovadă de implementare în FluidWeb. Detaliile de implementare ale stack-ului istoric Spring Boot/PF4J/JPA sau PHP sunt supersedate de [technology-baseline.md](../technology-baseline.md).
 
 ## Scop
 Gestionarea definițiilor platformei.
@@ -130,3 +130,7 @@ Cazuri de utilizare, date deținute, API/SDK, colaboratori, securitate, erori, c
 ## Granița cu Model Engine
 
 Metadata Manager deține compunerea metadata întregii platforme (inclusiv UI, navigație, traduceri, permisiuni și definiții). Model Engine deține compunerea modelului de date și validarea semantică a contribuțiilor sale. Contractul de integrare este DRAFT: o singură sursă de adevăr, fără două modele care pot diverge. META-010 (revizii atomice și coordonarea DDL) rămâne deschis.
+
+## Revizie tehnologică Java
+
+JSON, JSON Schema, PostgreSQL JSONB, cele trei straturi și toate deciziile META aprobate rămân normative. Probele Java din [raportul PoC](../java-feasibility.md) confirmă compunerea restrânsă, materializarea dinamică și recuperarea tranzacțională. Nu se importă formatul fixture sau compilerul PoC ca specificație; META-010 și contractul comun cu Model Engine se definitivează înainte de implementare.

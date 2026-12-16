@@ -1,50 +1,50 @@
 # Installer, medii și deployment
 
-**Stare:** contract funcțional pentru proiectul nou; mecanismele Symfony/Angular și distribuția de producție sunt DRAFT tehnic. Principiile DEV-001–014 sunt păstrate din [deciziile originale](https://github.com/cristake007/springbot-test/blob/e6ce193d73ac0298ed033021044ce1b09efb4ae3/docs/installation.md), cu reviziile de stack de mai jos. Inventarul, configurația, PostgreSQL și Clean reinstall DB-only sunt implementate; ultimele două au fost validate pe hostul Development de product owner. Backend, frontend și lifecycle complet urmează.
+**Stare:** contract funcțional pentru proiectul nou; mecanismele Java/Open Liberty/Angular și distribuția de producție sunt DRAFT tehnic. Principiile DEV-001–014 sunt păstrate din [deciziile originale](https://github.com/cristake007/springbot-test/blob/e6ce193d73ac0298ed033021044ce1b09efb4ae3/docs/installation.md), cu reviziile de stack de mai jos. Inventarul, configurația, PostgreSQL și Clean reinstall DB-only sunt implementate; ultimele două au fost validate pe hostul Development de product owner. Backend Java, frontend și lifecycle complet urmează. Fișierele PHP și fluxul backend actual al installerului sunt în tranziție și nu reprezintă implementarea noului stack.
 
 ## Obiectiv
 
-Un singur entry point oficial, install.sh, pentru crearea și administrarea instanței Development sau Production. Installerul configurează infrastructura, nu implementează managerii aplicației. Nu reutilizăm scripturile FluidWeb-old sau codul Java. Nu adăugăm un Installation Manager în runtime.
+Un singur entry point oficial, install.sh, pentru crearea și administrarea instanței Development sau Production. Installerul configurează infrastructura, nu implementează managerii aplicației. Nu reutilizăm scripturile FluidWeb-old sau codul aplicației vechi ori al PoC-ului Java. Nu adăugăm un Installation Manager în runtime.
 
 ## Deciziile infrastructurii
 
 | ID | Contract păstrat / adaptare |
 |---|---|
-| DEV-001 | Docker este mediul oficial în ambele moduri; surse montate în Development, imagini preconstruite și versionate în Production. PHP/Composer/Node/PostgreSQL nu sunt prerechizite native ale hostului. |
+| DEV-001 | Docker este mediul oficial în ambele moduri; surse montate în Development, imagini preconstruite și versionate în Production. Java/Maven/Node/PostgreSQL nu sunt prerechizite native ale hostului. |
 | DEV-002 | Installer comun; logică reutilizată, configurații specifice fiecărui mediu. |
 | DEV-003 | O singură instanță permanentă Development pentru core și extensii; resetabilă, fără afectarea surselor sau resurselor străine. |
 | DEV-004 | Surse core, surse extensii și date runtime separate fizic. Extensiile de business sunt amânate; contractele rămân obligatorii. |
-| DEV-005 | Development: backend, frontend, db. Production: fluidweb, db. PHP-FPM cu FastCGI direct de la Nginx pe host. |
-| DEV-006 | Nginx pe host este singurul punct public; frontend Development pe loopback; PHP-FPM prin socket local dedicat, de validat; db fără port publicat. Same-origin API. |
-| DEV-007 | PostgreSQL 18 pe volum persistent dedicat; surse prin bind mount și cache-uri Composer/npm/node_modules separate numai în Development. Date, configurații și secrete runtime în afara Git. |
-| DEV-008 | Actualizare automată a aplicației la editarea surselor numai în Development; fără restart manual sau rebuild pentru modificări obișnuite. Production primește release-uri precompilate. |
-| DEV-009 | Migrări statice versionate ale core-ului, distincte de schema dinamică și de migrările extensiilor. Flyway/JPA sunt supersedate; instrumentul PHP și semantica migrării se aprobă separat. |
+| DEV-005 | Development: backend, frontend, db. Production: fluidweb, db. Open Liberty prin HTTP reverse proxy direct de la Nginx pe host. |
+| DEV-006 | Nginx pe host este singurul punct public; backend și frontend Development pe loopback; fluidweb Production pe loopback; db fără port publicat. Same-origin API. |
+| DEV-007 | PostgreSQL 18 pe volum persistent dedicat; surse prin bind mount și cache-uri Maven/npm/node_modules separate numai în Development. Date, configurații și secrete runtime în afara Git. |
+| DEV-008 | Actualizare automată a aplicației la editarea surselor numai în Development; recompilare/redeploy automat al core-ului în Development, fără restart manual pentru modificări obișnuite; lifecycle-ul extensiilor nu cere restart/redeploy/rebuild nici în Development, nici în Production. Production primește release-uri precompilate. |
+| DEV-009 | Migrări statice versionate ale core-ului, distincte de schema dinamică și de migrările extensiilor. Instrumentul de migrare Java (inclusiv evaluarea Flyway) și semantica migrării se aprobă separat; fără JPA/Hibernate. |
 | DEV-010 | În etapa inițială, testele PostgreSQL folosesc instanța Development identificată explicit, fără o bază sau instanță permanentă suplimentară. Execuție controlată, stare cunoscută, fără concurență incompatibilă; CI poate folosi medii efemere izolate. Niciodată reset pe Production. |
 | DEV-011 | Fără date demo, roluri/echipe fictive sau extensii de business la instalare. Administratorul inițial aparține User Manager; nu îl implementăm în Etapa 0. |
 | DEV-012 | Monorepo backend/, frontend/, installer/, docker/, docs/, tests/, Compose și install.sh la rădăcină. Workspace-urile native sunt canonice în Git. |
 | DEV-013 | Configurația tehnică și secretele sunt separate de setările funcționale administrate prin Settings Manager. Pornirea nu depinde de Settings Manager. |
 | DEV-014 | Închidem Etapa 0 numai după validarea infrastructurii și installerului; managerii și autentificarea nu fac parte din această etapă. |
 
-Deciziile funcționale originale rămân aprobate; adaptările tehnice PHP, denumirile exacte ale resurselor și detaliile de distribuție necesită verificare. Nu tratăm succesul prototipului Java drept dovadă în noul proiect.
+Deciziile funcționale originale rămân aprobate; adaptările tehnice Java, denumirile exacte ale resurselor și detaliile de distribuție necesită verificare. [PoC Java și frontend](java-feasibility.md) validează fezabilitatea, nu implementarea în noul proiect.
 
 ## Topologie și moduri
 
 ```text
 Development: Browser → Nginx host → frontend (HTTP, loopback)
-                                  → backend (FastCGI) → db
-Production:  Browser → Nginx host → Angular static (host)
-                                  → fluidweb (FastCGI) → db
+                                  → backend (HTTP, loopback) → db
+Production:  Browser → Nginx host → Angular static (distribuție de validat)
+                                  → fluidweb (HTTP, loopback) → db
 ```
 
 | Development | Production |
 |---|---|
 | Surse versionate, editabile pe host | Nu cere checkout Git sau toolchain de build pe server |
-| Angular CLI dev server, reload PHP | Angular compilat servit direct de Nginx pe host; PHP-FPM din imaginea fluidweb |
+| Angular CLI dev server, Liberty dev mode | Angular precompilat în release-ul fluidweb; Liberty HTTP intern |
 | Cache-uri de dependențe persistente separat | Imagini OCI versionate, verificate înainte de instalare |
 | Reset explicit permis numai pentru instanța identificată | Păstrarea datelor implicit, backup înainte de upgrade |
 | Acces local implicit, diagnostic de dezvoltare | TLS pentru acces public, debug dezactivat |
 
-Runtime-ul acceptat este PHP-FPM; Nginx rutează API direct prin FastCGI, fără proxy Angular. Vezi [Runtime și distribuție](runtime-distribution.md).
+Runtime-ul acceptat este Open Liberty; Nginx rutează API direct prin HTTP către Liberty, fără proxy API prin Angular. În Production, activele shell provin din același release; servirea direct din WAR sau sincronizarea către Nginx se definitivează înainte de implementare. Vezi [Runtime și distribuție](runtime-distribution.md).
 
 ## Experiența installerului
 
@@ -56,7 +56,7 @@ Meniul trebuie să permită instalare nouă, selectarea instanței existente, ve
 
 - Verifică Linux, arhitectură CPU, permisiuni, Docker/Compose, Nginx pe host, spațiu, memorie, rețea, porturi și resurse existente. Distribuțiile suportate și pragurile minime se stabilesc prin probe.
 - Dependențele lipsă se instalează numai cu acord explicit. Nu suprascrie servicii, configurații reverse proxy sau proiecte Docker străine.
-- Solicită modul, identificatorul instanței, domeniul Nginx și configurația necesară; propune valori implicite sigure. Portul frontend este upstream local, nu portul public HTTP/HTTPS; verifică disponibilitatea înainte de instalare.
+- Solicită modul, identificatorul instanței, domeniul Nginx și configurația necesară; propune valori implicite sigure. Porturile upstream backend/frontend sunt locale, nu porturile publice HTTP/HTTPS. În Development se verifică două porturi distincte, în Production un port aplicație; configurația installerului trebuie adaptată și disponibilitatea verificată înainte de instalare.
 - Validează configurația înainte de operațiuni destructive. Identifică resursele după proiect, etichete și căile instanței; nu doar după nume. Configurația se interpretează ca date, nu se execută arbitrar ca shell.
 - Generează secrete tehnice aleatorii, cu permisiuni restrictive, fără parole universale. Nu le salvează în Git, argumente vizibile sau loguri. Lock local pentru operațiuni concurente.
 
@@ -67,7 +67,7 @@ Meniul trebuie să permită instalare nouă, selectarea instanței existente, ve
 3. Development: construiește workspace-urile versionate; Production: descarcă release-ul și imaginile exacte, fără compilarea aplicației pe server.
 4. Pornește PostgreSQL și verifică readiness și persistența.
 5. Pregătește backendul fără migrări de aplicație; acestea aparțin wizardului web de instalare.
-6. Pornește backend și frontend în Development sau fluidweb în Production; verifică PHP-FPM și conexiunea DB.
+6. Pornește backend și frontend în Development sau fluidweb în Production; verifică readiness HTTP Liberty și conexiunea PostgreSQL autentificată.
 7. Configurează vhost-ul Nginx al instanței, verifică configurația și accesul prin domeniu. Afișează URL-ul efectiv și rezumatul. La eșec nu raportează succes; păstrează diagnostic și stare recuperabilă.
 
 În Etapa 0 se validează numai infrastructura. Bootstrap-ul securizat al primului administrator este implementat ulterior conform User Manager; instalarea Production completă nu este acceptată înainte de acesta.
@@ -82,7 +82,7 @@ Meniul trebuie să permită instalare nouă, selectarea instanței existente, ve
 
 ## Decizii deschise
 
-Validarea socketului FastCGI, distribuții și arhitecturi suportate, praguri resurse, configurații Compose, căi runtime și volume, stocarea secretelor, nume instanțe, TLS, integrarea vhost-urilor Nginx pe host și rezoluția domeniilor, registry OCI și manifest de release, verificarea provenienței, mod neinteractiv, DB extern dacă va fi suportat, migrarea statică și procedurile backup/restore/upgrade. Nu implementăm variante speculative înainte de aprobarea contractului relevant.
+Validarea porturilor HTTP loopback și a proxy-ului Liberty, distribuții și arhitecturi suportate, praguri resurse, configurații Compose, căi runtime și volume, stocarea secretelor, nume instanțe, TLS, integrarea vhost-urilor Nginx pe host și rezoluția domeniilor, registry OCI și manifest de release, verificarea provenienței, mod neinteractiv, DB extern dacă va fi suportat, migrarea statică și procedurile backup/restore/upgrade. Nu implementăm variante speculative înainte de aprobarea contractului relevant.
 
 ## Acceptare
 
@@ -90,7 +90,7 @@ Criteriile Etapei 0 sunt în [foundation-plan.md](foundation-plan.md). Pentru Pr
 
 ## Revizie — Nginx pe host și fluxul UI (2026-12-16)
 
-Decizii explicite ale product owner-ului: Nginx rulează pe host în ambele medii, installerul solicită domeniul, Install pornește direct din review, iar Repair installation se elimină din meniu. Această revizie înlocuiește topologia de acces public direct prin frontend din DEV-006; trei servicii în Development și două în Production sunt ținta, conform reviziei runtime acceptate. Template-urile HTTP și WebSocket sunt în installer/templates/nginx/. Implementarea trebuie să valideze domeniul și portul, să refuze conflictele cu vhost-uri existente, să configureze numai resurse proprii, să ruleze nginx -t înainte de reload și să păstreze configurația anterioară la eșec. TLS public, DNS/rezoluție locală și mecanismul de instalare Nginx rămân de validat; template-ul HTTP nu autorizează expunerea Production fără TLS. Symfony trebuie configurat să accepte headerele proxy doar de la proxy-uri de încredere. Angular Development trebuie să permită domeniul ales fără dezactivarea globală a verificării host-ului. Nu se declară aceste operațiuni implementate pe baza preview-ului.
+Decizii explicite ale product owner-ului: Nginx rulează pe host în ambele medii, installerul solicită domeniul, Install pornește direct din review, iar Repair installation se elimină din meniu. Această revizie înlocuiește topologia de acces public direct prin frontend din DEV-006; trei servicii în Development și două în Production sunt ținta, conform reviziei runtime acceptate. Template-urile HTTP și WebSocket sunt în installer/templates/nginx/. Implementarea trebuie să valideze domeniul și portul, să refuze conflictele cu vhost-uri existente, să configureze numai resurse proprii, să ruleze nginx -t înainte de reload și să păstreze configurația anterioară la eșec. TLS public, DNS/rezoluție locală și mecanismul de instalare Nginx rămân de validat; template-ul HTTP nu autorizează expunerea Production fără TLS. Open Liberty trebuie configurat să accepte headerele proxy doar de la proxy-uri de încredere. Angular Development trebuie să permită domeniul ales fără dezactivarea globală a verificării host-ului. Nu se declară aceste operațiuni implementate pe baza preview-ului.
 
 ### System Requirements — implementare inițială
 
@@ -127,3 +127,7 @@ Clean reinstall este reinstalarea aplicației complete în Development, nu o ope
 ### Host Dependencies — increment
 
 Installerul planifică și instalează pachetele lipsă numai cu acord explicit, folosind APT și sursele deja configurate. Suport inițial automat Debian 13 și Ubuntu 24.04/26.04; Docker Engine minim 24.0, Compose minim 2.24, Buildx în Development și Nginx pe host. Nu schimbă sursele APT, nu înlocuiește distribuția Docker existentă și nu repornește daemonul existent. Verificarea System Requirements rămâne read-only. Vezi [installer README](../installer/README.md). Probele reale pe un host curat rămân de executat.
+
+## Revizie Java — 2026-12-16
+
+Stack-ul și topologia HTTP din [runtime-distribution.md](runtime-distribution.md) înlocuiesc descrierile PHP/FastCGI. Installerul actual păstrează implementarea și istoricul validat; funcțiile backend, imaginile, template-urile Compose/Nginx și diagnosticele PHP urmează să fie adaptate. Configurația DB, protecția resurselor, interfața Bash/ANSI, Session Log și criteriile Clean reinstall rămân neschimbate funcțional. Verificarea unui socket FPM nu mai constituie criteriu pentru Java; se verifică HTTP liveness/readiness și conexiunea DB, fără inițializare de tabele business. Porturile, variabilele și numele resurselor Java se definitivează în task-ul installerului. Nicio modificare de cod installer în această revizie.

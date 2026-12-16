@@ -1,8 +1,8 @@
 # Role Manager
 
-**Stare: DRAFT — contract funcțional; deciziile aprobate sunt păstrate, implementarea PHP trebuie verificată.**
+**Stare: DRAFT — contract funcțional; deciziile aprobate sunt păstrate, implementarea Java în FluidWeb trebuie verificată.**
 
-> Sursă: [contractul anterior](https://github.com/cristake007/springbot-test/blob/e6ce193d73ac0298ed033021044ce1b09efb4ae3/docs/managers/role-manager.md). Deciziile funcționale nu constituie dovadă de implementare în FluidWeb. Detaliile legate de fostul stack Java sunt supersedate de [technology-baseline.md](../technology-baseline.md).
+> Sursă: [contractul anterior](https://github.com/cristake007/springbot-test/blob/e6ce193d73ac0298ed033021044ce1b09efb4ae3/docs/managers/role-manager.md). Deciziile funcționale nu constituie dovadă de implementare în FluidWeb. Detaliile de implementare ale stack-ului istoric Spring Boot/PF4J/JPA sau PHP sunt supersedate de [technology-baseline.md](../technology-baseline.md).
 
 ## Scop
 Roluri și permisiuni.
@@ -107,7 +107,7 @@ Default deny, own/team/all, revocare, autorizare între extensii.
 
 **Stare: ACCEPTED — aprobată de product owner la 2026-12-15.**
 
-- Policy Builder este o funcționalitate nativă a Role Manager, disponibilă din prima versiune, pentru configurarea vizuală a politicilor fără scriere de cod PHP, JavaScript sau SQL.
+- Policy Builder este o funcționalitate nativă a Role Manager, disponibilă din prima versiune, pentru configurarea vizuală a politicilor fără scriere de cod Java, JavaScript sau SQL.
 - Permite condiții simple, grupuri imbricate AND, OR și NOT, compararea câmpurilor, atributelor, relațiilor și valorilor contextuale, precum și variabile dinamice (utilizator curent, echipe, dată curentă etc.). Extensiile declară atributele și relațiile disponibile prin metadata.
 - Politicile sunt validate înainte de salvare și pot fi simulate pentru un utilizator și o înregistrare înainte de activare.
 - La finalul configurării politicilor și atribuirii rolurilor, administratorul primește un rezumat inteligibil al accesului efectiv dobândit de utilizator: funcționalități, operațiuni, domenii de acces, restricții la nivel de câmp, condiții, interdicții și limite temporale relevante.
@@ -247,4 +247,4 @@ Cazuri de utilizare, date deținute, API/SDK, colaboratori, securitate, erori, c
 
 ## Granița cu Access Engine
 
-Role Manager administrează roluri și politici. Access Engine le evaluează; Query/Record Engine aplică restricțiile furnizate de host. Nu confunda permisiunile din UI cu autorizarea server-side. Contractul Morph ACC-001 rămâne DRAFT. Regulile aprobate aici nu sunt dovedite de implementarea veche.
+Role Manager administrează roluri și politici. Access Engine le evaluează; Query/Record Engine aplică restricțiile furnizate de host. Nu confunda permisiunile din UI cu autorizarea server-side. Contractul ACC-001 al echivalentului Java independent al Morph Data rămâne DRAFT. Scenariile de bază jOOQ și evaluare politici sunt probate separat, nu implementarea completă a Access Engine. Regulile aprobate aici nu sunt dovedite de implementarea veche.

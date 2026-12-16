@@ -2,11 +2,11 @@
 
 **Stare: DRAFT — contract țintă, nu dovadă de implementare.**
 
-Morph ORM-001 DRAFT. Compune modelul relațional din contribuții independente; identități stabile, proprietate, dependențe și conflicte deterministe. Nu deține metadata de UI.
+ORM-001 DRAFT al echivalentului Java independent al Morph Data. Compune modelul relațional din contribuții independente; identități stabile, proprietate, dependențe și conflicte deterministe. Nu deține metadata de UI.
 
-## Cod existent de evaluat (app/src/)
+## Referință de implementare
 
-Platform/Metadata/ResolvedMetadataBuilder.php, ResolvedMetadataModel.php, MetadataMergeEngine.php, MetadataIdentityPolicyRegistry.php, ResolvedMetadataValidator.php.
+Codul FluidWeb-old rămâne exclusiv referință istorică în legacy; nu este candidat la import. Vezi [PoC Java](../java-feasibility.md) pentru dovezi restrânse și limite.
 
 ## Criterii preliminare de acceptare
 

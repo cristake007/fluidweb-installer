@@ -2,11 +2,11 @@
 
 **Stare: DRAFT — contract țintă, nu dovadă de implementare.**
 
-Compilează filtre structurale la nivel de entități/relații în SQL parametrizat cu DBAL QueryBuilder. Nu recreează generator SQL general.
+Compilează filtre structurale la nivel de entități/relații în SQL parametrizat cu jOOQ, folosind tabele și câmpuri construite la runtime fără clase generate. Nu recreează generator SQL general.
 
-## Cod existent de evaluat (app/src/)
+## Referință de implementare
 
-Platform/Metadata/NormalizedQuery.php, QuerySelectContract.php, QuerySelectValidator.php; Platform/Record/PostgreSqlRecordStore.php; Controller/Api/RecordController.php (limit simplu).
+Codul FluidWeb-old rămâne exclusiv referință istorică în legacy; nu este candidat la import. Vezi [PoC Java](../java-feasibility.md) pentru dovezi restrânse și limite.
 
 ## Criterii preliminare de acceptare
 

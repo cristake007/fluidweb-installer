@@ -1,8 +1,8 @@
 # Job Manager
 
-**Stare: DRAFT — contract funcțional; deciziile aprobate sunt păstrate, implementarea PHP trebuie verificată.**
+**Stare: DRAFT — contract funcțional; deciziile aprobate sunt păstrate, implementarea Java în FluidWeb trebuie verificată.**
 
-> Sursă: [contractul anterior](https://github.com/cristake007/springbot-test/blob/e6ce193d73ac0298ed033021044ce1b09efb4ae3/docs/managers/job-manager.md). Deciziile funcționale nu constituie dovadă de implementare în FluidWeb. Detaliile legate de fostul stack Java sunt supersedate de [technology-baseline.md](../technology-baseline.md).
+> Sursă: [contractul anterior](https://github.com/cristake007/springbot-test/blob/e6ce193d73ac0298ed033021044ce1b09efb4ae3/docs/managers/job-manager.md). Deciziile funcționale nu constituie dovadă de implementare în FluidWeb. Detaliile de implementare ale stack-ului istoric Spring Boot/PF4J/JPA sau PHP sunt supersedate de [technology-baseline.md](../technology-baseline.md).
 
 ## Scop
 Sarcini programate și asincrone.
@@ -26,3 +26,7 @@ Scheduler, locking, retry, anulare, identitate.
 
 ## De completat înainte de implementare
 Cazuri de utilizare, date deținute, API/SDK, colaboratori, securitate, erori, concurență, tranzacții, interfață administrativă și teste. Structura claselor și tabelelor nu este aprobată implicit.
+
+## Dovadă PoC
+
+Execuția callbackurilor și retragerea lor la dezactivare au fost probate. Alegerea schedulerului de producție, execuția gestionată de runtime, persistența și garanțiile de execuție rămân deschise; executorul PoC nu este baseline Production. Vezi [raportul PoC](../java-feasibility.md).

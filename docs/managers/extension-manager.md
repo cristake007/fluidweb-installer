@@ -1,8 +1,8 @@
 # Extension Manager
 
-**Stare: DRAFT — contract funcțional; deciziile aprobate sunt păstrate, implementarea PHP trebuie verificată.**
+**Stare: DRAFT — contract funcțional; deciziile aprobate sunt păstrate, implementarea Java în FluidWeb trebuie verificată.**
 
-> Sursă: [contractul anterior](https://github.com/cristake007/springbot-test/blob/e6ce193d73ac0298ed033021044ce1b09efb4ae3/docs/managers/extension-manager.md). Deciziile funcționale nu constituie dovadă de implementare în FluidWeb. Detaliile legate de fostul stack Java sunt supersedate de [technology-baseline.md](../technology-baseline.md).
+> Sursă: [contractul anterior](https://github.com/cristake007/springbot-test/blob/e6ce193d73ac0298ed033021044ce1b09efb4ae3/docs/managers/extension-manager.md). Deciziile funcționale nu constituie dovadă de implementare în FluidWeb. Detaliile de implementare ale stack-ului istoric Spring Boot/PF4J/JPA sau PHP sunt supersedate de [technology-baseline.md](../technology-baseline.md).
 
 ## Scop
 Instalare, activare, dezactivare, actualizare, dezinstalare și dependențe.
@@ -32,4 +32,4 @@ Cazuri de utilizare, date deținute, API/SDK, colaboratori, securitate, erori, c
 
 ## Validare înainte de implementare
 
-Registrul de extensii din backendul Symfony este candidat la reutilizare pentru manifest, dependențe și metadata. Execuția PHP și încărcarea componentelor Angular din pachete instalate după build nu sunt demonstrate. Probe obligatorii: install/enable/disable/upgrade/uninstall, fără restart/rebuild al core-ului; dependențe, păstrarea datelor, rollback și versiuni de SDK. Nu confunda randarea componentelor Angular deja compilate cu încărcarea unui pachet nou.
+Open Liberty găzduiește un WAR stabil cu Apache Felix/OSGi integrat. Extensiile furnizează bundle-uri JAR și metadata JSON, active Angular independente și contracte SDK versionate. Registrul persistent și metadata activă sunt autoritative; restaurarea reconstruiește serviciile din artefactele comise. [PoC Java și frontend](../java-feasibility.md) a demonstrat install/enable/disable/upgrade/uninstall fără restart/redeploy/rebuild al core-ului, dependențe/SDK, retenție, rollback restrâns și încărcare independentă Angular. Nu reprezintă Extension Manager complet. În FluidWeb se validează integrarea reală a registrului cu metadata, schema, acces, active frontend, cereri în curs și resurse. Semnarea, rezoluția completă a dependențelor, migrările arbitrare și activarea atomică rămân contracte de definit. Purge rămâne distinct de Uninstall. OSGi nu este sandbox.
