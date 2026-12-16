@@ -1,11 +1,12 @@
 # FluidWeb — documentația core-ului
 
-**Stare:** proiect nou, pornit de la zero, 2026-12-16. Repository-ul conține documentația de proiectare, nu o aplicație implementată. Nu migrăm codul, schema sau installerul din FluidWeb-old. Păstrăm deciziile funcționale aprobate; realizarea lor în noul stack trebuie demonstrată.
+**Stare:** proiect nou, pornit de la zero, 2026-12-16. Repository-ul conține documentația și installerul incremental; aplicația nu este încă inițializată. Nu migrăm codul, schema sau installerul din FluidWeb-old. Păstrăm deciziile funcționale aprobate; realizarea lor în noul stack trebuie demonstrată.
 
 ## Documentație activă
 
 - [Limitele core-ului](core-boundary.md)
 - [Stack tehnologic](technology-baseline.md)
+- [Runtime și distribuție — decizii acceptate](runtime-distribution.md)
 - [Structura repository-ului](repository-structure.md)
 - [Installer, medii și deployment](installation.md)
 - [Planul fundației — Etapa 0](foundation-plan.md)

@@ -1,17 +1,17 @@
 # Etapa 0 — fundația FluidWeb
 
-**Stare: NOT STARTED.** Proiect nou; toate criteriile sunt deschise. Ordinea este o propunere de lucru, nu autorizare pentru a implementa managerii. Contractele aprobate din docs/ dictează implementarea. Nu se migrează cod sau date din FluidWeb-old.
+**Stare: IN PROGRESS.** Installerul a validat PostgreSQL și Clean reinstall DB-only pe host; criteriile complete rămân deschise. Ordinea este o propunere de lucru, nu autorizare pentru a implementa managerii. Contractele aprobate din docs/ dictează implementarea. Nu se migrează cod sau date din FluidWeb-old.
 
 ## M0.1 — Repository și tehnologii
 
 - [ ] Definitivare structură, namespace și versiunile compatibile PHP/Symfony/DBAL, Node/Angular/NG-ZORRO, cu referințe oficiale.
-- [ ] Symfony minimal în core/; Angular CLI standalone în frontend/, routing, SCSS și NG-ZORRO prin mecanisme oficiale. Lockfiles versionate, fără Twig, demo, manageri fictivi sau business.
+- [ ] Symfony minimal în backend/; Angular CLI standalone în frontend/, routing, SCSS și NG-ZORRO prin mecanisme oficiale. Lockfiles versionate, fără Twig, demo, manageri fictivi sau business.
 - [ ] Convenții și AGENTS.md pentru agenți; reguli arhitecturale, harness și CI noi, fără baseline de datorie moștenită.
 
 ## M0.2 — Docker și acces
 
-- [ ] Serviciile frontend, core, db funcționează; demonstrarea transportului core și proxy-ului. PostgreSQL 18, rețea internă, port frontend publicat exclusiv pe loopback; Nginx pe host este punctul de acces public.
-- [ ] Verificări de liveness/readiness și traseu API prin frontend; fără acces public direct la PHP sau DB.
+- [ ] Serviciile backend, frontend, db funcționează în Development; demonstrarea FastCGI direct de la Nginx. Production: fluidweb, db. PostgreSQL 18, rețea internă, port frontend publicat exclusiv pe loopback; Nginx pe host este punctul de acces public.
+- [ ] Verificări de liveness/readiness și traseu API direct prin Nginx; fără acces public direct la PHP sau DB.
 
 ## M0.3 — Development
 

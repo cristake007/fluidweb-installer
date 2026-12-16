@@ -4,7 +4,7 @@
 
 ```text
 FluidWeb/
-├── core/                 # workspace Symfony/PHP/Composer
+├── backend/                 # workspace Symfony/PHP/Composer
 │   ├── config/
 │   ├── public/
 │   ├── src/
@@ -28,11 +28,11 @@ FluidWeb/
 └── README.md
 ```
 
-Fișierele Compose suplimentare, organizarea internă a installerului și amplasarea harness-ului se stabilesc la Etapa 0. Directorul core/ înlocuiește denumirea backend/ din decizia DEV-012 anterioară; nu există nivel suplimentar core/src/Core/ sau Platform/. Composer, Angular CLI și lockfiles păstrează structura nativă a workspace-urilor.
+Fișierele Compose suplimentare, organizarea internă a installerului și amplasarea harness-ului se stabilesc la Etapa 0. Directorul backend/ este denumirea fizică aprobată; Core rămâne concept arhitectural. Nu există nivel suplimentar backend/src/Core/ sau Platform/. Composer, Angular CLI și lockfiles păstrează structura nativă a workspace-urilor.
 
 ## Convenții de cod
 
-- Convenție propusă pentru namespace-ul PHP: FluidWeb\\Core\\ mapat prin PSR-4 la core/src/. PHP PascalCase, un tip principal per fișier și nume coerente cu responsabilitatea. Se validează la inițializare.
+- Convenție propusă pentru namespace-ul PHP: FluidWeb\\Core\\ mapat prin PSR-4 la backend/src/. PHP PascalCase, un tip principal per fișier și nume coerente cu responsabilitatea. Se validează la inițializare.
 - Managerii folosesc denumirile canonice din [catalog](core-managers.md), de exemplu Managers/User/UserManager.php și Managers/Role/RoleManager.php. Limitele și proprietatea datelor sunt determinate de documentele respective, nu de denumirile unor clase vechi.
 - FluidWeb deține AccessEngine (Engines/Access/AccessEngine.php). ModelEngine, SchemaEngine, QueryEngine și RecordEngine aparțin Morph Data, nu sunt implementate din nou în FluidWeb.
 - Controllerele și adaptoarele Symfony gestionează transportul și integrarea frameworkului. Nu dețin regulile funcționale sau accesul direct de scriere care ocolește managerul responsabil.
