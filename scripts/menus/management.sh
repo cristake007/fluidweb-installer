@@ -133,6 +133,35 @@ resume_installation_action() {
   pause
 }
 
+# Only the admin account (BOOT-019). The password is shown once, never stored.
+reset_password_action() {
+  local name="$1" directory="$2" environment="$3" choice password='' rc=0
+  ui_screen "Manage / $name / Reset password" ''
+  printf '%-22s %s\n' 'Instance:' "$name" 'Account:' admin
+  printf '\n%s\n\n' 'A new password will be generated and all sessions of this account will be closed.'
+  menu_select choice back 'confirm|Reset admin password' 'back|Cancel' || return 0
+  [[ "$choice" == confirm ]] || return 0
+  if ! select_docker_access; then pause; return 0; fi
+  password="$(admin_account reset-password "$name" "$directory" "$environment")" || rc=$?
+  if (( rc == 4 )); then
+    echo_info 'The admin account does not exist on this instance, for example after an update of an older installation.'
+    menu_select choice back 'create|Create admin account' 'back|Cancel' || return 0
+    [[ "$choice" == create ]] || return 0
+    rc=0
+    password="$(admin_account create "$name" "$directory" "$environment")" || rc=$?
+  fi
+  if (( rc == 0 )); then
+    printf '\n%s\n' 'Username: admin'
+    printf 'Password: %s\n\n' "$password"
+    password=''
+    echo_info 'The password is shown only once. Copy it now.'
+  else
+    password=''
+    echo_error "$(admin_account_error "$rc" "$directory" "$environment")"
+  fi
+  pause
+}
+
 production_stage_index() {
   case "$1" in database) echo 0 ;; image) echo 1 ;; nginx) echo 2 ;; *) echo 3 ;; esac
 }
@@ -216,6 +245,9 @@ instance_action() {
     Uninstall)
       uninstall_action "$instance" "$directory" "$environment"
       return 0 ;;
+    'Reset password')
+      reset_password_action "$instance" "$directory" "$environment"
+      return 0 ;;
     Start|Stop|Restart)
       instance_lifecycle_action "$action" "$instance" "$directory" "$environment"
       return 0 ;;
@@ -257,7 +289,7 @@ manage_instance() {
     menu_select choice start "${resume[@]}" \
       'start|Start' 'stop|Stop' 'restart|Restart' 'logs|View logs' \
       'health|Health check' 'backup|Backup & restore' \
-      'update|Update' 'reinstall|Clean reinstall' 'uninstall|Uninstall' 'back|Back' || return 0
+      'update|Update' 'password|Reset password' 'reinstall|Clean reinstall' 'uninstall|Uninstall' 'back|Back' || return 0
     case "$choice" in
       resume) instance_action 'Resume installation' "$instance" "$environment" "$directory" ;;
       start) instance_action 'Start' "$instance" "$environment" "$directory" ;;
@@ -267,6 +299,7 @@ manage_instance() {
       health) instance_action 'Health check' "$instance" "$environment" "$directory" ;;
       backup) instance_action 'Backup & restore' "$instance" "$environment" "$directory" ;;
       update) instance_action 'Update' "$instance" "$environment" "$directory" ;;
+      password) instance_action 'Reset password' "$instance" "$environment" "$directory" ;;
       reinstall) instance_action 'Clean reinstall' "$instance" "$environment" "$directory" ;;
       uninstall)
         instance_action 'Uninstall' "$instance" "$environment" "$directory"

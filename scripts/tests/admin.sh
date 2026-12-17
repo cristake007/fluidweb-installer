@@ -114,3 +114,56 @@ assert_contains "$out" '[ FAILED ]'
 assert_absent "$out" 'INSTALLATION COMPLETE'
 FAKE_RC=0
 printf '%s\n' 'Admin installation summary tests passed.'
+
+# Manage > Reset password: only the admin account, confirmation first.
+source "$SCRIPT_DIR/menus/management.sh"
+select_docker_access() { return 0; }
+calls="$fixture/admin-calls"
+reset_screen() {
+  : > "$calls"
+  printf '%s\n' "$@" | reset_password_action fluidweb-prod "$prod" Production 2>&1
+}
+admin_account() {
+  printf '%s\n' "$1 $2" >> "$calls"
+  case "$1:$(cat "$fixture/admin-mode")" in
+    reset-password:ok|create:*) printf '%s\n' 'New-Reset-Pa55' ;;
+    reset-password:missing) return 4 ;;
+    reset-password:old) return 5 ;;
+    *) return 1 ;;
+  esac
+}
+printf ok > "$fixture/admin-mode"
+out="$(reset_screen back)"
+assert_contains "$out" 'Manage / fluidweb-prod / Reset password'
+assert_contains "$out" 'Reset admin password'
+[[ ! -s "$calls" ]]
+out="$(reset_screen confirm)"
+[[ "$(cat "$calls")" == 'reset-password fluidweb-prod' ]]
+assert_contains "$out" $'Username: admin\nPassword: New-Reset-Pa55'
+assert_contains "$out" 'shown only once'
+# Code 4: offer creation; Cancel creates nothing.
+printf missing > "$fixture/admin-mode"
+out="$(reset_screen confirm back)"
+assert_contains "$out" 'Create admin account'
+assert_absent "$out" 'New-Reset-Pa55'
+[[ "$(cat "$calls")" == 'reset-password fluidweb-prod' ]]
+out="$(reset_screen confirm create)"
+[[ "$(cat "$calls")" == $'reset-password fluidweb-prod\ncreate fluidweb-prod' ]]
+assert_contains "$out" $'Username: admin\nPassword: New-Reset-Pa55'
+# An image without the command asks for a newer application version.
+printf old > "$fixture/admin-mode"
+out="$(reset_screen confirm)"
+assert_contains "$out" 'A newer application version is required.'
+assert_absent "$out" 'Password:'
+printf fail > "$fixture/admin-mode"
+out="$(reset_screen confirm)"
+assert_contains "$out" "The admin command failed. See $prod/production.log."
+# The instance menu offers and dispatches the action.
+(
+  lifecycle_status() { printf '%s\n' Healthy; }
+  instance_action() { printf 'ACTION:%s\n' "$1"; }
+  : > "$prod/installation.ready"
+  out="$(printf 'password\nback\n' | manage_instance fluidweb-prod Production "$prod")"
+  assert_contains "$out" 'ACTION:Reset password'
+)
+printf '%s\n' 'Reset password screen tests passed.'
