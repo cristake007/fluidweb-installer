@@ -102,6 +102,21 @@ assert_contains "$out" 'Backups: 1'
 assert_contains "$out" BACKUP_CREATE_CALLED
 assert_contains "$out" "BACKUP_VERIFY:$backup_id"
 assert_contains "$out" 'Restore replaces the database'
+assert_contains "$out" 'The application source code is not changed.'
+(
+  mkdir -p "$BACKUP_ROOT/fluidweb-prod/$backup_id"
+  OLD="ghcr.io/cristake007/fluidweb:v1.1-alpha@sha256:$(printf '1%.0s' {1..64})"
+  INSTALLED="ghcr.io/cristake007/fluidweb:v1.2-alpha@sha256:$(printf '2%.0s' {1..64})"
+  production_saved_image() { printf '%s\n' "$INSTALLED"; }
+  printf '%s\n' PURPOSE=pre-update "APPLICATION_RELEASE=$OLD" > "$BACKUP_ROOT/fluidweb-prod/$backup_id/manifest.conf"
+  out="$(screen_case 'Restore Production / older version / cancel' "restore"$'\n'"$backup_id"$'\nwrong\nback\n' instance_backup_action fluidweb-prod "$prod" Production)"
+  assert_contains "$out" 'Installed version:    v1.2-alpha'
+  assert_contains "$out" 'Version in backup:    v1.1-alpha'
+  assert_contains "$out" 'The application returns to the version in the backup.'
+  assert_absent "$out" BACKUP_RESTORE:
+  out="$(screen_case 'Restore Production / older version / confirm' "restore"$'\n'"$backup_id"$'\n'"$backup_id"$'\nback\n' instance_backup_action fluidweb-prod "$prod" Production)"
+  assert_contains "$out" "BACKUP_RESTORE:$backup_id"
+)
 assert_contains "$out" 'permanently deleted'
 assert_absent "$out" BACKUP_RESTORE:
 assert_absent "$out" BACKUP_DELETE:

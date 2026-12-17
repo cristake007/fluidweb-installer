@@ -208,7 +208,7 @@ uninstall_action() {
   echo_success 'Will be kept:'
   printf '  - %s\n' "Backups in $BACKUP_ROOT/$name" \
     'The installer, Docker, Nginx and other projects'
-  printf '\n%s\n\n' 'Restore does not accept these backups in a new installation.'
+  printf '\n'
   menu_select choice back 'uninstall|Uninstall' 'back|Cancel' || return 0
   [[ "$choice" == uninstall ]] || return 0
   printf '\n'

@@ -88,6 +88,23 @@ backup_run_operation() {
   return 0
 }
 
+backup_restore_notice() {
+  local name="$1" directory="$2" environment="$3" path installed release
+  echo_info 'Restore replaces the database and custom files of this instance.'
+  if [[ "$environment" == Production ]]; then
+    path="$(backup_bundle_path "$name" "$4")" || path=''
+    installed="$(production_saved_image "$directory" 2>/dev/null)" || installed=''
+    release="$(instance_conf_value "$path/manifest.conf" APPLICATION_RELEASE 2>/dev/null)" || release=''
+    printf '\n%-21s %s\n' 'Installed version:' "$(production_release_label "$installed")"
+    printf '%-21s %s\n\n' 'Version in backup:' "$(production_release_label "$release")"
+    if [[ "$installed" != "$release" ]]; then echo_info 'The application returns to the version in the backup.'; fi
+  else
+    echo_info 'The application source code is not changed.'
+  fi
+  echo_error 'Everything entered after this backup will be lost. Passwords return to those in the backup.'
+  printf '%s\n' 'To keep the current data too, cancel and use Create backup first.'
+}
+
 instance_backup_action() {
   local name="$1" directory="$2" environment="$3" root choice id confirmation action rc
   root="$(realpath -e -- "$SCRIPT_DIR/..")" || return 0
@@ -112,9 +129,7 @@ instance_backup_action() {
         backup_select_id id "$name" "$action" || continue
         [[ "$id" != back ]] || continue
         if [[ "$choice" == restore ]]; then
-          echo_info 'Restore replaces the database and custom files of this instance.'
-          echo_error 'Everything entered after this backup will be lost.'
-          printf '%s\n' 'Configuration and secrets must match. To keep the current data too, cancel and use Create backup first.'
+          backup_restore_notice "$name" "$directory" "$environment" "$id"
         elif [[ "$choice" == delete ]]; then
           echo_info 'The selected backup will be permanently deleted.'
         fi
