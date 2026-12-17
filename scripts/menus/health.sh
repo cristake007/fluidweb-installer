@@ -39,7 +39,7 @@ health_nginx_config_exists() {
 
 health_run_report() {
   local name="$1" directory="$2" environment="$3"
-  local ids db='' backend='' frontend='' domain=''
+  local ids db='' backend='' frontend='' domain='' image=''
   local health_failed=0 health_warnings=0 health_skipped=0
   printf '%-22s %s\n\n' 'Environment:' "$environment" 'Instance:' "$name"
   printf '%b%s%b\n' "$UI_BOLD" 'Instance infrastructure' "$NC"
@@ -122,8 +122,9 @@ health_run_report() {
         health_row 'Instance virtual host' FAILED 'Vhost not provisioned'
       fi
       if domain="$(instance_conf_value "$directory/instance.conf" DOMAIN 2>/dev/null)" && valid_domain "$domain"; then
-        health_probe 'Angular routing' 'Nginx returned Angular entry page' 'HTTP routing to Angular failed' nginx_production_http_check "$domain" / angular
-        health_probe 'API routing' 'Nginx returned Java/JDBC readiness UP' 'HTTP routing to ready API failed' nginx_production_http_check "$domain" /api/health/ready api
+        image="$(production_saved_image "$directory" 2>/dev/null)" || image=''
+        health_probe 'Angular routing' 'Nginx returned Angular entry page' 'HTTP routing to Angular failed' nginx_production_http_check "$domain" / angular "$image"
+        health_probe 'API routing' 'Nginx returned Java/JDBC readiness UP' 'HTTP routing to ready API failed' nginx_production_http_check "$domain" /api/health/ready api "$image"
         printf '\n  %-25s %s\n' 'Application URL:' "http://$domain"
       else
         health_row 'Application address' FAILED 'Missing or invalid domain'

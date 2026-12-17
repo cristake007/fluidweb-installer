@@ -69,6 +69,67 @@ clean_reinstall_action() {
   pause
 }
 
+# Production only: continue an unfinished installation from its first
+# unfinished stage. Existing database, volume, secrets and instance.conf are kept.
+resume_installation_action() {
+  local name="$1" directory="$2" environment="$3" root stage error row=0 index operation
+  local -a stages=('Database' 'Alpha release image and HTTP/JDBC' 'Nginx HTTP virtual host' 'HTTP application checks')
+  local -a order=(database image nginx final)
+  root="$(realpath -e -- "$SCRIPT_DIR/..")" || return 0
+  ui_screen "Manage / $name / Resume installation" ''
+  if [[ "$environment" != Production ]]; then
+    echo_error 'Resume installation is available only for Production.'; pause; return 0
+  fi
+  if production_installation_complete "$directory"; then
+    echo_info 'This installation is already complete. Resume is not available.'; pause; return 0
+  fi
+  if ! select_docker_access Nginx; then pause; return 0; fi
+  if ! stage="$(production_resume_stage "$name" "$directory" "$root" 2>&1)"; then
+    echo_error "${stage:-Installation state could not be verified. Nothing was changed.}"; pause; return 0
+  fi
+  printf '%-22s %s
+' 'Instance:' "$name" 'Runtime directory:' "$directory" 'Resume from:' "${stages[$(production_stage_index "$stage")]}"
+  printf '%s
+
+' 'Existing database, volume, secrets and instance configuration are preserved.'
+  ui_progress_init "${stages[@]}"
+  for index in 0 1 2 3; do
+    if [[ "${order[$index]}" == "$stage" ]]; then row="$index"; break; fi
+    ui_progress_update "$index" RUNNING
+    ui_progress_update "$index" OK
+  done
+  for (( index = row; index < 4; index++ )); do
+    case "${order[$index]}" in
+      database) operation=database_resume ;;
+      image) operation=production_resume ;;
+      nginx) operation=nginx_install ;;
+      final) operation=production_finalize ;;
+    esac
+    ui_progress_update "$index" RUNNING
+    error=''
+    if [[ "${order[$index]}" != database ]] &&
+       ! production_resume_services "$name" "$directory" "$root" '' "$([[ "${order[$index]}" == image ]] || printf application)" >/dev/null 2>&1; then
+      error='Existing containers could not be started. Nothing was deleted or recreated.'
+    fi
+    if [[ -z "$error" ]] && ui_progress_capture error "$index" "$operation" "$name" "$directory" "$root"; then
+      ui_progress_update "$index" OK
+    else
+      ui_progress_update "$index" FAILED
+      ui_progress_end
+      echo_error "${error:-Resume stopped at this stage. Runtime and database were preserved.}"
+      echo_info 'Fix the cause, then choose Resume installation again.'
+      pause; return 0
+    fi
+  done
+  ui_progress_end
+  show_installation_summary "$name" "$directory" Production
+  pause
+}
+
+production_stage_index() {
+  case "$1" in database) echo 0 ;; image) echo 1 ;; nginx) echo 2 ;; *) echo 3 ;; esac
+}
+
 instance_lifecycle_action() {
   local action="$1" name="$2" directory="$3" environment="$4" output
   ui_screen "Manage / $name / $action" ''
@@ -138,6 +199,13 @@ instance_action() {
     return 0
   fi
   case "$action" in
+    'Resume installation')
+      set +e
+      run_installation_flow resume_installation_action "$instance" "$directory" "$environment"
+      rc=$?
+      set -e
+      if (( rc == 130 )); then echo_info 'Resume interrupted. Existing state was preserved.'; pause; fi
+      return 0 ;;
     Uninstall)
       uninstall_action "$instance" "$directory" "$environment"
       return 0 ;;
@@ -169,16 +237,22 @@ instance_action() {
 
 manage_instance() {
   local instance="$1" environment="$2" directory="$3" choice
+  local -a resume
   while true; do
+    resume=()
+    if [[ "$environment" == Production ]] && ! production_installation_complete "$directory"; then
+      resume=('resume|Resume installation')
+    fi
     ui_screen 'Manage FluidWeb' ''
     printf '%-18s %s\n' 'Instance:' "$instance" 'Environment:' "$environment" \
       'Status:' "$(lifecycle_status "$instance" "$directory" "$environment")"
     printf '\n'
-    menu_select choice start \
+    menu_select choice start "${resume[@]}" \
       'start|Start' 'stop|Stop' 'restart|Restart' 'logs|View logs' \
       'health|Health check' 'backup|Backup & restore' \
       'update|Update' 'reinstall|Clean reinstall' 'uninstall|Uninstall' 'back|Back' || return 0
     case "$choice" in
+      resume) instance_action 'Resume installation' "$instance" "$environment" "$directory" ;;
       start) instance_action 'Start' "$instance" "$environment" "$directory" ;;
       stop) instance_action 'Stop' "$instance" "$environment" "$directory" ;;
       restart) instance_action 'Restart' "$instance" "$environment" "$directory" ;;

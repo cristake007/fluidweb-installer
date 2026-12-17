@@ -12,6 +12,7 @@ source "$SCRIPT_DIR/lib/ui.sh"
 source "$SCRIPT_DIR/lib/progress.sh"
 source "$SCRIPT_DIR/lib/instance_config.sh"
 source "$SCRIPT_DIR/lib/reinstall.sh"
+source "$SCRIPT_DIR/lib/production.sh"
 for page in "$SCRIPT_DIR"/menus/*.sh; do source "$page"; done
 fixture="$(mktemp -d)"
 trap 'rm -rf -- "$fixture"' EXIT

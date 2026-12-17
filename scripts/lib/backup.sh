@@ -201,7 +201,9 @@ backup_create_bundle() (
       if [[ -n "$changes" ]]; then dirty=yes; else dirty=no; fi
     fi
   fi
-  if [[ "$environment" == Production && -f "$directory/production.env" ]]; then release="$PRODUCTION_IMAGE"; fi
+  if [[ "$environment" == Production && -f "$directory/production.env" ]]; then
+    release="$(production_saved_image "$directory")" || { echo 'Saved release image of this instance is invalid.' >&2; return 1; }
+  fi
   echo 'Creating PostgreSQL dump...' >&2
   docker_install_command "$DOCKER_ACCESS" exec --user postgres "$db" \
     pg_dump --format=custom --lock-wait-timeout=10000 --dbname=fluidweb > "$stage/database.dump" || return 1

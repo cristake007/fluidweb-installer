@@ -160,7 +160,7 @@ installation_prepare() {
       if ui_progress_capture error 5 production_install "$name" "$directory" "$SCRIPT_DIR/.."; then
         ui_progress_update 5 OK
         local production_row=6 operation
-        for operation in nginx_install platform_production_health_check; do
+        for operation in nginx_install production_finalize; do
           ui_progress_update "$production_row" RUNNING
           if ui_progress_capture error "$production_row" "$operation" "$name" "$directory" "$SCRIPT_DIR/.."; then
             ui_progress_update "$production_row" OK
@@ -192,7 +192,7 @@ installation_prepare() {
 
 # Presentation only. Called after the corresponding infrastructure checks pass.
 show_installation_summary() {
-  local name="$1" directory="$2" mode="$3" domain access
+  local name="$1" directory="$2" mode="$3" domain access image
   printf '\n%b%s%b\n' "$CYAN" '------------------------------------------------------------' "$NC"
   if [[ "$mode" == Development ]]; then
     ui_header_line 'INSTALLATION COMPLETE' "$GREEN"
@@ -231,7 +231,12 @@ show_installation_summary() {
   else
     domain="$(instance_conf_value "$directory/instance.conf" DOMAIN)" || return 1
     printf '  %-20s %s\n' 'Application URL:' "http://$domain"
-    printf '  %-20s %s\n' 'Release image:' 'ghcr.io/cristake007/fluidweb:v1.0-alpha (digest pinned)'
+    # Show the image this instance actually saved, not the installer default.
+    if image="$(production_saved_image "$directory" 2>/dev/null)"; then
+      printf '  %-20s %s\n' 'Release image:' "${image%@*} (sha256:$(cut -c1-12 <<< "${image##*@sha256:}"))"
+    else
+      printf '  %-20s %s\n' 'Release image:' 'unknown (production.env could not be verified)'
+    fi
     printf '  %b%s%b\n' "$YELLOW" 'Public HTTP is active. Configure HTTPS on an external reverse proxy before handling sensitive traffic.' "$NC"
     printf '  %b%s%b\n' "$YELLOW" 'Application schema and administrator setup are not available yet.' "$NC"
   fi

@@ -59,6 +59,7 @@ docker_install_command() {
     *) return 1 ;;
   esac
 }
-nginx_production_http_check app.example.com / angular
-nginx_production_http_check app.example.com /api/health/ready api
+nginx_production_http_check app.example.com / angular "$PRODUCTION_IMAGE"
+nginx_production_http_check app.example.com /api/health/ready api "$PRODUCTION_IMAGE"
+if nginx_production_http_check app.example.com / angular 'ghcr.io/other/fluidweb:v1@sha256:'"${PRODUCTION_IMAGE##*sha256:}"; then exit 1; fi
 printf '%s\n' 'Production image tests passed.'

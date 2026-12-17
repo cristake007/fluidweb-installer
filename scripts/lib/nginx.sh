@@ -135,21 +135,24 @@ platform_health_check() (
 )
 
 platform_production_health_check() (
-  local name="$1" directory="$2" root="$3" callback="${4:-}" domain
+  local name="$1" directory="$2" root="$3" callback="${4:-}" domain image
   domain="$(instance_conf_value "$directory/instance.conf" DOMAIN)" || return 1
-  nginx_production_http_check "$domain" / angular || { echo 'Angular page is not reachable through host Nginx.' >&2; return 1; }
+  image="$(production_saved_image "$directory")" || { echo 'Saved release image of this instance is missing or invalid.' >&2; return 1; }
+  nginx_production_http_check "$domain" / angular "$image" || { echo 'Angular page is not reachable through host Nginx.' >&2; return 1; }
   operation_progress "$callback" 1 2
-  nginx_production_http_check "$domain" /api/health/ready api || { echo 'Java/JDBC readiness is not reachable through host Nginx.' >&2; return 1; }
+  nginx_production_http_check "$domain" /api/health/ready api "$image" || { echo 'Java/JDBC readiness is not reachable through host Nginx.' >&2; return 1; }
   operation_progress "$callback" 2 2
 )
 
-# Reuse the already-pulled release image for host routing checks.
+# Reuse the instance's already-pulled release image (from its production.env)
+# for host routing checks.
 nginx_production_http_check() {
-  local domain="$1" path="$2" kind="$3" response
+  local domain="$1" path="$2" kind="$3" image="${4:-}" response
   valid_domain "$domain" || return 1
+  production_image_valid "$image" || return 1
   case "$path:$kind" in /:angular|/api/health/ready:api) ;; *) return 1 ;; esac
   response="$(docker_install_command "$DOCKER_ACCESS" run --rm --pull never --network host \
-    --entrypoint curl "$PRODUCTION_IMAGE" --noproxy '*' -fsS --max-time 10 \
+    --entrypoint curl "$image" --noproxy '*' -fsS --max-time 10 \
     -H "Host: $domain" "http://127.0.0.1$path" 2>/dev/null)" || return 1
   if [[ "$kind" == angular ]]; then [[ "$response" == *'<app-root'* ]];
   else [[ "$response" == '{"status":"UP"}' ]]; fi

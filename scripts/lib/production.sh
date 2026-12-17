@@ -1,6 +1,31 @@
 #!/usr/bin/env bash
 # Pinned alpha release; Production never builds application sources on the host.
+# Used only for new installations, or unfinished ones that have not saved an
+# image yet. An existing instance always keeps the image in its production.env.
 PRODUCTION_IMAGE='ghcr.io/cristake007/fluidweb:v1.0-alpha@sha256:201f2e4ae185f5b8d774d67c5215485ba0310f789c982ca17a86226a4d732f73'
+
+production_image_valid() {
+  [[ "$1" =~ ^ghcr\.io/cristake007/fluidweb:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}@sha256:[0-9a-f]{64}$ ]]
+}
+
+production_port() {
+  local port
+  port="$(instance_conf_value "$1/instance.conf" FRONTEND_PORT)" || return 1
+  [[ "$port" =~ ^[1-9][0-9]{0,4}$ ]] && (( port >= 1024 && port <= 65535 )) || return 1
+  printf '%s\n' "$port"
+}
+
+# The release image this instance was installed with. production.env must hold
+# exactly a valid pinned image and the instance's own upstream port.
+production_saved_image() {
+  local directory="$1" file="$1/production.env" image port
+  [[ -f "$file" && ! -L "$file" && -O "$file" ]] || return 1
+  image="$(instance_conf_value "$file" FLUIDWEB_IMAGE)" || return 1
+  production_image_valid "$image" || return 1
+  port="$(production_port "$directory")" || return 1
+  [[ "$(cat -- "$file")" == "$(printf 'FLUIDWEB_IMAGE=%s\nFLUIDWEB_PRODUCTION_PORT=%s' "$image" "$port")" ]] || return 1
+  printf '%s\n' "$image"
+}
 
 production_compose() (
   local name="$1" directory="$2"
@@ -11,28 +36,52 @@ production_compose() (
     -f "$directory/compose.yaml" -f "$directory/compose.production.yaml" "$@"
 )
 
-production_install() (
-  set +x
-  umask 077
-  local name="$1" directory="$2" root="$3" callback="${4:-}" port item log="$directory/production.log" response
+production_preconditions() {
+  local directory="$1"
   [[ "$(instance_conf_value "$directory/instance.conf" ENVIRONMENT)" == Production ]] || return 1
   [[ "$(cat "$directory/database.ready" 2>/dev/null)" == DATABASE_STATE=ready ]] || return 1
-  port="$(instance_conf_value "$directory/instance.conf" FRONTEND_PORT)" || return 1
-  [[ "$port" =~ ^[1-9][0-9]{0,4}$ ]] && (( port >= 1024 && port <= 65535 )) || return 1
-  for item in compose.production.yaml production.env production.log production.ready secrets/production-database-password; do
-    [[ ! -e "$directory/$item" && ! -L "$directory/$item" ]] || { echo 'Production runtime files already exist.' >&2; return 1; }
-  done
+  production_port "$directory" >/dev/null || return 1
   [[ -f "$directory/secrets/database-password" && ! -L "$directory/secrets/database-password" && -O "$directory/secrets/database-password" &&
      "$(stat -c %a -- "$directory/secrets/database-password")" == 600 &&
      -d "$directory/secrets" && ! -L "$directory/secrets" && -O "$directory/secrets" &&
-     "$(stat -c %a -- "$directory/secrets")" == 700 ]] || return 1
+     "$(stat -c %a -- "$directory/secrets")" == 700 ]]
+}
+
+# Create the missing generated runtime files and verify those that exist. Never
+# rewrite an existing file, so a saved release image or secret copy is kept.
+production_prepare_files() (
+  umask 077
+  set -C
+  local directory="$1" root="$2" port item copy="$1/secrets/production-database-password"
+  port="$(production_port "$directory")" || return 1
+  for item in compose.production.yaml production.env production.log secrets/production-database-password; do
+    if [[ -e "$directory/$item" || -L "$directory/$item" ]]; then
+      [[ -f "$directory/$item" && ! -L "$directory/$item" && -O "$directory/$item" ]] || return 1
+    fi
+  done
   # Compose bind-mounted secrets retain host permissions. The 0644 copy is
   # protected by the 0700 host directory and readable by Liberty's UID 1001.
-  (set -C; cp -- "$directory/secrets/database-password" "$directory/secrets/production-database-password" &&
-    chmod 644 -- "$directory/secrets/production-database-password" &&
-    cat "$root/scripts/templates/compose/production.yaml" > "$directory/compose.production.yaml" &&
-    printf 'FLUIDWEB_IMAGE=%s\nFLUIDWEB_PRODUCTION_PORT=%s\n' "$PRODUCTION_IMAGE" "$port" > "$directory/production.env" &&
-    : > "$log") || return 1
+  if [[ -e "$copy" ]]; then
+    cmp -s -- "$directory/secrets/database-password" "$copy" || return 1
+  else
+    cp -- "$directory/secrets/database-password" "$copy" || return 1
+  fi
+  chmod 644 -- "$copy" || return 1
+  if [[ -e "$directory/compose.production.yaml" ]]; then
+    cmp -s -- "$root/scripts/templates/compose/production.yaml" "$directory/compose.production.yaml" || return 1
+  else
+    cat "$root/scripts/templates/compose/production.yaml" > "$directory/compose.production.yaml" || return 1
+  fi
+  if [[ -e "$directory/production.env" ]]; then
+    production_saved_image "$directory" >/dev/null || return 1
+  else
+    printf 'FLUIDWEB_IMAGE=%s\nFLUIDWEB_PRODUCTION_PORT=%s\n' "$PRODUCTION_IMAGE" "$port" > "$directory/production.env" || return 1
+  fi
+  [[ -e "$directory/production.log" ]] || : > "$directory/production.log"
+)
+
+production_start() (
+  local name="$1" directory="$2" callback="${3:-}" log="$2/production.log" response
   if ! production_compose "$name" "$directory" config --quiet >> "$log" 2>&1; then
     printf 'Production Compose configuration failed. See %s.\n' "$log" >&2; return 1
   fi
@@ -52,4 +101,113 @@ production_install() (
   [[ "$response" == *'<app-root'* ]] || return 1
   printf '%s\n' PRODUCTION_STATE=ready > "$directory/production.ready" || return 1
   operation_progress "$callback" 4 4
+)
+
+production_install() (
+  set +x
+  umask 077
+  local name="$1" directory="$2" root="$3" callback="${4:-}" item
+  production_preconditions "$directory" || return 1
+  for item in compose.production.yaml production.env production.log production.ready secrets/production-database-password; do
+    [[ ! -e "$directory/$item" && ! -L "$directory/$item" ]] || { echo 'Production runtime files already exist.' >&2; return 1; }
+  done
+  production_prepare_files "$directory" "$root" || return 1
+  production_start "$name" "$directory" "$callback"
+)
+
+# Resume the image stage of an unfinished installation. Existing generated files
+# are verified and kept; the database, volume and secrets are not touched.
+production_resume() (
+  set +x
+  umask 077
+  local name="$1" directory="$2" root="$3" callback="${4:-}"
+  production_preconditions "$directory" || return 1
+  [[ ! -e "$directory/production.ready" && ! -L "$directory/production.ready" ]] || return 1
+  if ! production_prepare_files "$directory" "$root"; then
+    echo 'Existing Production runtime files could not be verified. Nothing was changed.' >&2; return 1
+  fi
+  printf '%s\n' "Resuming release image stage: $(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$directory/production.log" || return 1
+  production_start "$name" "$directory" "$callback"
+)
+
+# Final HTTP checks through host Nginx; only success marks the installation complete.
+production_finalize() (
+  local name="$1" directory="$2"
+  platform_production_health_check "$@" || return 1
+  umask 077
+  printf '%s\n' INSTALLATION_STATE=complete > "$directory/installation.ready"
+)
+
+production_installation_complete() {
+  local file="$1/installation.ready"
+  [[ -f "$file" && ! -L "$file" && -O "$file" && "$(cat -- "$file")" == INSTALLATION_STATE=complete ]]
+}
+
+production_vhost_installed() {
+  local name="$1" directory="$2"
+  [[ -f "$directory/nginx.conf" && ! -L "$directory/nginx.conf" && -O "$directory/nginx.conf" ]] || return 1
+  cmp -s -- "/etc/nginx/conf.d/fluidweb-$name.conf" "$directory/nginx.conf" 2>/dev/null
+}
+
+production_marker() {
+  local file="$1" expected="$2"
+  [[ -e "$file" || -L "$file" ]] || return 1
+  [[ -f "$file" && ! -L "$file" && -O "$file" && "$(cat -- "$file")" == "$expected" ]] || return 2
+}
+
+# Print the first unfinished stage: database, image, nginx or final.
+# Refuse a completed installation and any state that is not a clean prefix.
+production_resume_stage() {
+  local name="$1" directory="$2" root="$3" ids db backend frontend rc item
+  if production_installation_complete "$directory"; then
+    echo 'This installation is already complete. Resume is not available.' >&2; return 1
+  fi
+  if ! reinstall_check_runtime "$name" "$directory" "$root" Production; then
+    echo 'Instance configuration could not be verified. Nothing was changed.' >&2; return 1
+  fi
+  if [[ -e "$directory/installation.ready" || -L "$directory/installation.ready" ]]; then
+    echo 'Unexpected completion marker. Nothing was changed.' >&2; return 1
+  fi
+  if ! ids="$(reinstall_check_resources "$name" "$directory" ids)"; then
+    echo 'Docker resources of this instance could not be verified. Nothing was changed.' >&2; return 1
+  fi
+  db=''; backend=''
+  [[ "$ids" == absent ]] || IFS='|' read -r db backend frontend <<< "$ids"
+  rc=0; production_marker "$directory/database.ready" DATABASE_STATE=ready || rc=$?
+  if (( rc == 2 )); then echo 'Database marker is invalid. Nothing was changed.' >&2; return 1; fi
+  if (( rc == 1 )); then
+    for item in compose.production.yaml production.env production.ready secrets/production-database-password nginx.conf; do
+      if [[ -e "$directory/$item" || -L "$directory/$item" ]]; then
+        echo 'Application files exist although the database stage is unfinished. Nothing was changed.' >&2; return 1
+      fi
+    done
+    [[ -z "$backend" ]] || { echo 'Application container exists although the database stage is unfinished. Nothing was changed.' >&2; return 1; }
+    printf '%s\n' database; return 0
+  fi
+  [[ -n "$db" ]] || { echo 'Database is marked ready but its container is missing. Nothing was changed.' >&2; return 1; }
+  rc=0; production_marker "$directory/production.ready" PRODUCTION_STATE=ready || rc=$?
+  if (( rc == 2 )); then echo 'Application marker is invalid. Nothing was changed.' >&2; return 1; fi
+  if (( rc == 1 )); then
+    if [[ -e "$directory/nginx.conf" || -L "$directory/nginx.conf" ]]; then
+      echo 'Nginx configuration exists although the image stage is unfinished. Nothing was changed.' >&2; return 1
+    fi
+    printf '%s\n' image; return 0
+  fi
+  [[ -n "$backend" ]] || { echo 'Application is marked ready but its container is missing. Nothing was changed.' >&2; return 1; }
+  if ! production_vhost_installed "$name" "$directory"; then printf '%s\n' nginx; return 0; fi
+  printf '%s\n' final
+}
+
+# Start the verified existing containers needed by a resumed stage. Only starts
+# stopped containers; never recreates them or touches volumes.
+production_resume_services() (
+  local name="$1" directory="$2" root="$3" callback="${4:-}" with_application="${5:-}" ids db backend frontend
+  ids="$(reinstall_check_resources "$name" "$directory" ids)" || return 1
+  [[ "$ids" != absent ]] || return 1
+  IFS='|' read -r db backend frontend <<< "$ids"
+  lifecycle_start_service "$db" Database 180 || return 1
+  if [[ "$with_application" == application ]]; then
+    [[ -n "$backend" ]] || return 1
+    lifecycle_start_service "$backend" Application 600 || return 1
+  fi
 )

@@ -65,7 +65,7 @@ reinstall_check_runtime() (
   done
   if [[ "$environment" == Production ]]; then
     [[ ! -e "$directory/compose.backend.yaml" && ! -e "$directory/compose.frontend.yaml" ]] || return 1
-    for file in compose.production.yaml production.env production.log production.ready secrets/production-database-password; do
+    for file in compose.production.yaml production.env production.log production.ready installation.ready secrets/production-database-password; do
       file="$directory/$file"
       if [[ -e "$file" || -L "$file" ]]; then
         [[ -f "$file" && ! -L "$file" && -O "$file" ]] || return 1
@@ -73,7 +73,14 @@ reinstall_check_runtime() (
     done
     if [[ -f "$directory/compose.production.yaml" ]]; then
       cmp -s "$root/scripts/templates/compose/production.yaml" "$directory/compose.production.yaml" || return 1
-      [[ "$(cat "$directory/production.env")" == "$(printf 'FLUIDWEB_IMAGE=%s\nFLUIDWEB_PRODUCTION_PORT=%s' "$PRODUCTION_IMAGE" "$(instance_conf_value "$directory/instance.conf" FRONTEND_PORT)")" ]] || return 1
+      # The instance keeps its own saved release image; a newer installer
+      # digest must not make an existing installation unmanageable.
+      if [[ -e "$directory/production.env" || -L "$directory/production.env" ]]; then
+        production_saved_image "$directory" >/dev/null || return 1
+      else
+        # Interrupted before the image was saved: only an unfinished install.
+        [[ ! -e "$directory/production.ready" && ! -L "$directory/production.ready" ]] || return 1
+      fi
       [[ "$(stat -c %a -- "$directory/secrets/production-database-password")" == 644 ]] || return 1
       cmp -s "$directory/secrets/database-password" "$directory/secrets/production-database-password" || return 1
     elif [[ -e "$directory/production.env" || -e "$directory/production.ready" ]]; then
