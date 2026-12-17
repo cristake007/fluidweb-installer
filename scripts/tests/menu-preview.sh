@@ -256,6 +256,8 @@ source "$ROOT/scripts/lib/ui.sh"
 [[ "$(printf '\033[B' | ui_read_key)" == down ]]
 [[ "$(printf '\033OA' | ui_read_key)" == up ]]
 [[ "$(printf '\033OB' | ui_read_key)" == down ]]
+[[ "$(printf '\033[5~' | ui_read_key)" == pageup ]]
+[[ "$(printf '\033[6~' | ui_read_key)" == pagedown ]]
 [[ "$(printf '\n' | ui_read_key)" == enter ]]
 [[ "$(printf '\033' | ui_read_key)" == back ]]
 [[ "$(printf '1' | ui_read_key)" == ignore ]]

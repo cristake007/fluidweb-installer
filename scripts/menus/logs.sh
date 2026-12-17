@@ -1,20 +1,23 @@
 #!/usr/bin/env bash
-# Native Bash/ANSI log navigation. The normal terminal buffer provides scrollback.
+# Log pages stay on the installer screen, so nothing remains in the terminal.
 
 logs_view_output() {
-  local name="$1" directory="$2" environment="$3" kind="$4" service="$5" view="$6" rc=0
-  printf '\n%b%s%b\n' "$CYAN" '============================================================' "$NC"
-  ui_header_line "View logs / $name" "$GREEN"
-  ui_header_line "$kind / $service"
-  printf '%b%s%b\n\n' "$CYAN" '============================================================' "$NC"
+  local name="$1" directory="$2" environment="$3" kind="$4" service="$5" view="$6" rc=0 output
+  ui_screen "View logs / $name / $service" ''
   if [[ "$view" == live ]]; then
     echo_info 'Live logs | Ctrl+C to return'
+    printf '\n'
+    logs_stream "$name" "$directory" "$environment" "$kind" "$service" "$view" || rc=$?
+    printf '\n'
   else
-    echo_info 'Last 100 lines | Use terminal scrollback to review'
+    output="$(logs_stream "$name" "$directory" "$environment" "$kind" "$service" "$view" 2>&1)" || rc=$?
+    if (( rc == 0 && UI_ALTERNATE )) && [[ -n "$output" ]]; then
+      ui_view_text "Last 100 lines / $name / $service" "$output"
+      return 0
+    fi
+    echo_info 'Last 100 lines'
+    printf '\n%s\n\n' "${output:-The log is empty.}"
   fi
-  printf '\n'
-  logs_stream "$name" "$directory" "$environment" "$kind" "$service" "$view" || rc=$?
-  printf '\n'
   if (( rc != 0 )); then echo_error 'Log reading failed or was interrupted.'; fi
   pause
   return 0
@@ -22,15 +25,12 @@ logs_view_output() {
 
 logs_open_view() {
   local rc=0
-  # Leave the alternate buffer temporarily so long output can be scrolled.
-  if (( UI_ALTERNATE )); then printf '\033[0m\033[?25h\033[?1049l'; fi
   # The existing foreground-operation boundary handles Ctrl+C in the child
   # without terminating the parent installer.
   set +e
   run_installation_flow logs_view_output "$@"
   rc=$?
   set -e
-  if (( UI_ALTERNATE )); then printf '\033[?1049h\033[0m\033[?25h'; fi
   if (( rc != 0 && rc != 130 )); then
     echo_error 'Log viewer could not complete.'
     pause

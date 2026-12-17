@@ -1,8 +1,10 @@
 """Drive Bash's ANSI form and privilege selector over a real pseudo-terminal."""
+import fcntl
 import os
 import pty
 import select
 import subprocess
+import termios
 import time
 from pathlib import Path
 
@@ -27,6 +29,13 @@ rm -f -- "$TICKET"
 backup_storage() { [[ -f "$fixture/storage" ]]; }
 backup_prepare_storage() { touch "$fixture/storage"; }
 instance_backup_action terminal-dev "$fixture/terminal-dev" Development
+logs_stream() {
+  if [[ "$6" == live ]]; then echo LIVE-LINE; sleep 30; return; fi
+  for i in {1..99}; do echo "log-line-$i."; done; printf 'x%.0s' {1..100}; echo END
+}
+logs_open_view terminal-dev "$fixture/terminal-dev" Development container backend recent
+logs_open_view terminal-dev "$fixture/terminal-dev" Development container backend live
+echo LOGS-CLOSED
 host_dependencies_plan() { echo nginx; }
 host_dependencies_install() { [[ "$1:$2" == Production:nginx ]]; }
 host_dependencies_validate() { [[ "$1:$2" == Production:sudo ]]; }
@@ -50,9 +59,18 @@ echo "STATUS:$(lifecycle_status terminal-dev "$fixture/terminal-dev" Development
 sudo_keepalive_stop
 ui_end
 '''
+
+
+def own_terminal():
+    # Ctrl+C reaches only a process whose controlling terminal this is.
+    os.setsid()
+    fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+
+
 process = subprocess.Popen(
     ["bash", "-c", script], cwd=root, stdin=slave, stdout=slave, stderr=slave,
     env={**os.environ, "TERM": "xterm", "FLUIDWEB_PLAIN": "0"},
+    preexec_fn=own_terminal,
 )
 os.close(slave)
 pending = b""
@@ -104,6 +122,20 @@ try:
     expect(b"Create backup: completed.")
     expect(b"Press Enter to continue", b"\n")
     expect(b"> Back", b"\x1b")
+    # Logs open at the end, scroll inside the installer and Ctrl+C ends live logs.
+    expect(b"Last 100 lines")
+    expect(b"log-line-99.")
+    expect(b"END")
+    expect(b"Enter: back", b"\x1b[5~")
+    expect(b"log-line-70.")
+    expect(b"Enter: back", b"\x1b[5~" * 8)
+    expect(b"log-line-1.")
+    time.sleep(0.5)
+    os.write(master, b"\n")
+    expect(b"LIVE-LINE")
+    time.sleep(0.5)  # Let the simulated stream start before interrupting it.
+    os.write(master, b"\x03")
+    expect(b"LOGS-CLOSED")
     expect(b"Installation / Host Dependencies")
     expect(b"> Cancel", b"\x1b[A\n")
     expect(b"ALPHA APPLICATION READY")
@@ -119,6 +151,8 @@ try:
     assert transcript.count(b"Approve sudo for") == 2
     assert b"Prepare backup storage with sudo" not in transcript
     assert b"INSTALL_ARGS:" not in transcript
+    # The installer screen is left only once, at the end.
+    assert transcript.count(b"\x1b[?1049l") == 1
 finally:
     process.kill()
     process.wait()

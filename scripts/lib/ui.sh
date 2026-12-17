@@ -80,6 +80,9 @@ ui_read_key() {
           case "$_suffix" in
             A) printf '%s' up ;;
             B) printf '%s' down ;;
+            5|6)
+              IFS= read -rsn1 -t 0.20 _prefix || :
+              if [[ "$_suffix" == 5 ]]; then printf '%s' pageup; else printf '%s' pagedown; fi ;;
             *) printf '%s' ignore ;;
           esac
         else
@@ -210,6 +213,49 @@ menu_select() {
     done
     printf '%s' "$_frame"
   done
+}
+
+# Scroll text inside the installer screen, starting at its end. Nothing is left
+# in the terminal afterwards. Needs the alternate screen.
+ui_view_text() {
+  local _section="$1" _text="$2" _line _size _rows=24 _cols=80 _height _top _last _i _key _frame
+  local -a _lines=()
+  _size="$(stty size 2>/dev/null || true)"
+  if [[ "$_size" =~ ^([0-9]+)[[:space:]]+([0-9]+)$ ]]; then
+    if (( BASH_REMATCH[1] > 0 )); then _rows=${BASH_REMATCH[1]}; fi
+    if (( BASH_REMATCH[2] > 0 )); then _cols=${BASH_REMATCH[2]}; fi
+  fi
+  while IFS= read -r _line; do
+    _line="${_line//$'\t'/    }"
+    while (( ${#_line} > _cols )); do
+      _lines+=("${_line:0:_cols}"); _line="${_line:_cols}"
+    done
+    _lines+=("$_line")
+  done <<< "$_text"
+  # ui_screen uses six rows; an empty row and the help line close the page.
+  _height=$(( _rows > 11 ? _rows - 8 : 3 ))
+  _last=$(( ${#_lines[@]} > _height ? ${#_lines[@]} - _height : 0 ))
+  _top=$_last
+  ui_screen "$_section" ''
+  printf '\033[?25l'
+  while true; do
+    _frame=$'\033[7;1H'
+    for (( _i = _top; _i < _top + _height; _i++ )); do
+      _frame+="${_lines[_i]:-}"$'\033[K\n'
+    done
+    printf '%s\033[K\n%b%s%b\033[K' "$_frame" "$YELLOW" 'Up/Down, PgUp/PgDn: scroll | Enter: back' "$NC"
+    _key="$(ui_read_key)" || break
+    case "$_key" in
+      up) _top=$(( _top - 1 )) ;;
+      down) _top=$(( _top + 1 )) ;;
+      pageup) _top=$(( _top - _height )) ;;
+      pagedown) _top=$(( _top + _height )) ;;
+      enter|back) break ;;
+    esac
+    if (( _top > _last )); then _top=$_last; fi
+    if (( _top < 0 )); then _top=0; fi
+  done
+  printf '\033[?25h'
 }
 
 ui_field() {
