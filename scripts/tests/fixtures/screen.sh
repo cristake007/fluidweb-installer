@@ -14,6 +14,7 @@ source "$SCRIPT_DIR/lib/instance_config.sh"
 source "$SCRIPT_DIR/lib/reinstall.sh"
 source "$SCRIPT_DIR/lib/production.sh"
 source "$SCRIPT_DIR/lib/admin.sh"
+source "$SCRIPT_DIR/lib/backup.sh"
 source "$SCRIPT_DIR/lib/update.sh"
 for page in "$SCRIPT_DIR"/menus/*.sh; do source "$page"; done
 fixture="$(mktemp -d)"

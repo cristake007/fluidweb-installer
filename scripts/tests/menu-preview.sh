@@ -142,9 +142,38 @@ out="$( (update_scope() { return 1; }
   screen_case 'Update / unsupported' $'check\nback\n' instance_update_action fluidweb-dev "$dev" Development) )"
 assert_contains "$out" 'Unsupported or divergent'
 assert_absent "$out" 'Install update'
-printf 'HISTORY_FIXTURE\n' > "$dev/update-history.tsv"
-out="$(screen_case 'Update / existing history' $'history\nback\n' instance_update_action fluidweb-dev "$dev" Development)"
-assert_contains "$out" HISTORY_FIXTURE
+# History: one row per update, newest first, without raw file content.
+(
+  v1="ghcr.io/cristake007/fluidweb:v1.1-alpha@sha256:$(printf '1%.0s' {1..64})"
+  v2="ghcr.io/cristake007/fluidweb:v1.2-alpha@sha256:$(printf '2%.0s' {1..64})"
+  a="$(printf 'a%.0s' {1..40})"; b="$(printf 'b%.0s' {1..40})"; safety=20261217T150846Z-ySi1MMwc
+  line() { printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$@"; }
+  {
+    line 2026-12-17T15:08:44Z STARTED "$v1" "$v2" production none
+    line 2026-12-17T15:08:46Z BACKUP_READY "$v1" "$v2" production "$safety"
+    line 2026-12-17T15:09:54Z COMPLETED "$v1" "$v2" production "$safety"
+    line 2026-12-18T10:00:00Z STARTED "$a" "$b" both none
+    line 2026-12-18T10:05:00Z FAILED_RECOVERED "$a" "$b" both "$safety"
+    line 2026-12-19T10:00:00Z STARTED "$a" "$b" both none
+    line 2026-12-19T10:01:00Z RECOVERY_REQUIRED "$a" "$b" both none
+    line 2026-12-20T10:00:00Z STARTED "$a" "$b" both none
+    printf 'broken line\n'
+  } > "$dev/update-history.tsv"
+  out="$(screen_case 'Update / existing history' $'history\nback\n' instance_update_action fluidweb-dev "$dev" Development)"
+  out="$(sed $'s/\033\\[[0-9;]*m//g' <<< "$out")"
+  expected='Date (UTC)         From           To             Result
+2026-12-20 10:00   aaaaaaaaaaaa   bbbbbbbbbbbb   Not finished
+2026-12-19 10:00   aaaaaaaaaaaa   bbbbbbbbbbbb   Failed, needs attention
+2026-12-18 10:00   aaaaaaaaaaaa   bbbbbbbbbbbb   Failed, previous version restored
+  Safety backup: 20261217T150846Z-ySi1MMwc
+2026-12-17 15:08   v1.1-alpha     v1.2-alpha     Completed'
+  assert_contains "$out" "$expected"
+  assert_absent "$out" 'broken line'
+  for (( n = 10; n < 25; n++ )); do line "2026-12-$n"T09:00:00Z STARTED "$v1" "$v2" production none; done > "$dev/update-history.tsv"
+  out="$(screen_case 'Update / long history' $'history\nback\n' instance_update_action fluidweb-dev "$dev" Development)"
+  [[ "$(grep -c 'Not finished' <<< "$out")" == 10 ]]
+  assert_contains "$out" '2026-12-24 09:00'
+)
 rm -- "$dev/update-history.tsv"
 out="$( (update_history_file() { return 1; }
   screen_case 'Update / unreadable history' $'history\nback\n' instance_update_action fluidweb-dev "$dev" Development) )"

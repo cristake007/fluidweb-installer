@@ -1,14 +1,54 @@
 #!/usr/bin/env bash
 # Update page uses the existing ANSI selector and explicit confirmation.
+# Short name of a release image or Git revision in the history file.
+update_history_version() {
+  if [[ "$1" =~ ^[0-9a-f]{40}$ ]]; then printf '%s\n' "${1:0:12}"
+  elif production_image_valid "$1"; then
+    local tag="${1#*/fluidweb:}"
+    printf '%s\n' "${tag%@*}"
+  else printf '%s\n' unknown; fi
+}
+
+# The file has one line per step. Show one row per update, newest first: the
+# last step tells the result.
+update_history_rows() {
+  local file="$1" time status old new _scope backup result color row note
+  local -a rows=()
+  while IFS=$'\t' read -r time status old new _scope backup; do
+    note=''
+    case "$status" in
+      STARTED|BACKUP_READY) result='Not finished'; color="$YELLOW" ;;
+      COMPLETED) result='Completed'; color="$GREEN" ;;
+      FAILED_RECOVERED) result='Failed, previous version restored'; color="$YELLOW" ;;
+      RECOVERY_REQUIRED) result='Failed, needs attention'; color="$RED" ;;
+      *) continue ;;
+    esac
+    if [[ "$status" == FAILED_RECOVERED || "$status" == RECOVERY_REQUIRED ]] && backup_id_valid "$backup"; then
+      note="$(printf '\n  Safety backup: %s' "$backup")"
+    fi
+    [[ "$time" =~ ^[0-9]{4}(-[0-9]{2}){2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]] || time='unknown'
+    # Keep the start time of an update that already has a row.
+    if [[ "$status" != STARTED ]] && (( ${#rows[@]} > 0 )); then
+      time="${rows[-1]%%|*}"; unset 'rows[-1]'
+    fi
+    printf -v row '%s|%-18s %-14s %-14s %b%s%b%s' "$time" "$(tr T ' ' <<< "${time:0:16}")" \
+      "$(update_history_version "$old")" "$(update_history_version "$new")" "$color" "$result" "$NC" "$note"
+    rows+=("$row")
+  done < "$file"
+  local i shown=0
+  for (( i = ${#rows[@]} - 1; i >= 0 && shown < 10; i--, shown++ )); do printf '%s\n' "${rows[i]#*|}"; done
+}
+
 update_history_report() {
-  local directory="$1" columns="$2" file
+  local directory="$1" file
   if ! file="$(update_history_file "$directory")"; then
     echo_error 'Update history cannot be read: unexpected file owner or permissions.'
   elif [[ ! -s "$file" ]]; then
     echo_info 'No updates have been installed yet.'
   else
-    printf '%s\n\n' "$columns"
-    tail -n 20 -- "$file"
+    printf '%b%-18s %-14s %-14s %s%b\n' "$UI_BOLD" 'Date (UTC)' 'From' 'To' 'Result' "$NC"
+    update_history_rows "$file"
+    printf '\n'
   fi
 }
 
@@ -63,7 +103,7 @@ instance_update_action() {
         pause ;;
       history)
         ui_screen "Manage / $name / Update history" ''
-        update_history_report "$directory" 'UTC | Status | Previous revision | Target revision | Scope | Backup'
+        update_history_report "$directory"
         pause ;;
       install)
         ui_screen "Manage / $name / Install update" ''
@@ -138,7 +178,7 @@ production_update_action() {
         fi ;;
       history)
         ui_screen "Manage / $name / Update history" ''
-        update_history_report "$directory" 'UTC | Status | Previous release | New release | Scope | Backup'
+        update_history_report "$directory"
         pause ;;
       install)
         ui_screen "Manage / $name / Install update" ''
