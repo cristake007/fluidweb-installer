@@ -27,6 +27,9 @@ assert_contains "$out" 'Production domain ['
 assert_contains "$out" 'Local frontend upstream port ['
 assert_contains "$out" 'http://app.example.com'
 assert_contains "$out" "INSTALL_ARGS:Production|fluidweb-prod|$prod|app.example.com|8092"
+# Review shows only what the operator chose.
+for label in 'fluidweb-prod (Production)' '127.0.0.1:8092' 'This address uses HTTP.'; do assert_contains "$out" "$label"; done
+for label in PostgreSQL 'Open Liberty' Angular 'Reverse proxy:'; do assert_absent "$out" "$label"; done
 
 printf -v input 'development\n\n%s\nlocal\n80\n\n\nlocal\n8093\nedit\n\n\nlocal\n8094\ninstall\n' "$dev"
 out="$(screen_case 'Configuration / invalid port / edit / preserve path' "$input" new_installation_flow)"

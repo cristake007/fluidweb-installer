@@ -86,25 +86,18 @@ new_installation_flow() {
       pause
       continue
     fi
-    if [[ "$mode" == Development ]]; then
-      url="http://$domain"
-    else
-      url="http://$domain"
-    fi
+    url="http://$domain"
     ui_screen "New Installation / $mode / Review" ''
-    printf '%-22s %s\n' 'Environment:' "$mode" 'Instance:' "$name" \
-      'Runtime directory:' "$directory" 'Access mode:' "$access_mode" 'Address:' "$domain" \
-      'Frontend upstream:' "127.0.0.1:$port" 'Application URL:' "$url" \
-      'Reverse proxy:' "$([[ "$mode" == Production ]] && printf '%s' 'Nginx (host, HTTP)' || printf '%s' 'Nginx (host)')" \
-      'Database:' 'PostgreSQL 18.7 (internal)' \
-      'Backend:' 'Java / Open Liberty' 'Frontend:' "$([[ "$mode" == Production ]] && printf '%s' 'Angular alpha shell in release image' || printf '%s' 'Angular CLI (default welcome page)')"
+    printf '%-13s %s\n' 'Instance:' "$name ($mode)" 'Directory:' "$directory" \
+      'Address:' "$url" 'Local port:' "127.0.0.1:$port"
+    printf '\n'
     if [[ "$mode" == Production ]]; then
-      echo_info 'Public HTTP is configured here. Configure HTTPS on an external reverse proxy.'
+      echo_info 'This address uses HTTP. For HTTPS, use an external reverse proxy.'
+      printf '\n'
+    elif [[ "$access_mode" == public ]]; then
+      echo_info 'Open port 80 in the firewall only for the people who test.'
+      printf '\n'
     fi
-    if [[ "$access_mode" == public ]]; then
-      echo_info 'Public Development HTTP: allow port 80 in the firewall only for intended testers.'
-    fi
-    printf '\n%s\n\n' 'Install prepares host dependencies, the infrastructure and the application, then creates the admin account.'
     menu_select choice install \
       'install|Install' 'edit|Edit configuration' 'back|Back' || return 0
     case "$choice" in
