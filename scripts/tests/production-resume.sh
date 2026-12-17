@@ -229,27 +229,38 @@ out="$(resume "$directory")"
 assert_contains "$out" 'Docker resources of this instance could not be verified. Nothing was changed.'
 [[ ! -s "$ops" && ! -e "$directory/database.ready" ]]
 
-# 3d. Failure at the image stage keeps the saved image, files and secrets.
+# 3d. A defective saved image whose application was never ready is replaced
+# by the installer's image at Resume. Secrets, configuration and data stay.
 mkdir "$fixture/r4"; directory="$fixture/r4/fluidweb-prod"; new_instance r4/fluidweb-prod
 installed_files "$directory" "$OLD_IMAGE"
 before="$(fingerprint "$directory")"
-env_before="$(sha256sum "$directory/production.env" "$directory/secrets/production-database-password")"
+secret_before="$(sha256sum "$directory/secrets/production-database-password")"
 rm -rf "$state"; set_state docker db; set_state fail pull
 [[ "$(production_resume_stage fluidweb-prod "$directory" "$ROOT")" == image ]]
 out="$(resume "$directory")"
 assert_contains "$out" 'Release image pull failed.'
 [[ ! -e "$directory/production.ready" ]]
-expect_ops $'start Database\ncompose_config '"$OLD_IMAGE"$'\npull'
+expect_ops $'start Database\ncompose_config '"$PRODUCTION_IMAGE"$'\npull'
+[[ "$(production_saved_image "$directory")" == "$PRODUCTION_IMAGE" ]]
+[[ "$(stat -c %a -- "$directory/production.env")" == 600 ]]
+[[ -z "$(find "$directory" -maxdepth 1 -name '.production.env.*')" ]]
+grep -Fq "Release image replaced: $OLD_IMAGE -> $PRODUCTION_IMAGE" "$directory/production.log"
 set_state fail none
 out="$(resume "$directory")"
 assert_contains "$out" 'ALPHA APPLICATION READY'
-[[ "$(head -n 3 "$ops")" == $'start Database\ncompose_config '"$OLD_IMAGE"$'\npull' ]]
-[[ "$(sha256sum "$directory/production.env" "$directory/secrets/production-database-password")" == "$env_before" ]]
+[[ "$(head -n 3 "$ops")" == $'start Database\ncompose_config '"$PRODUCTION_IMAGE"$'\npull' ]]
+[[ "$(grep -c 'Release image replaced' "$directory/production.log")" == 1 ]]
+[[ "$(sha256sum "$directory/secrets/production-database-password")" == "$secret_before" ]]
 [[ "$(fingerprint "$directory")" == "$before" ]]
 grep -Fq 'Resuming release image stage' "$directory/production.log"
-# The summary reports the instance's saved image, not the installer default.
-assert_contains "$out" 'ghcr.io/cristake007/fluidweb:v1.0-alpha (sha256:111111111111)'
-current="${PRODUCTION_IMAGE##*sha256:}"; assert_absent "$out" "(sha256:${current:0:12})"
+# The summary reports the image now saved for this instance.
+current="${PRODUCTION_IMAGE##*sha256:}"; assert_contains "$out" "(sha256:${current:0:12})"
+assert_absent "$out" '(sha256:111111111111)'
+# Once ready, the instance keeps its image even if the installer changes.
+newer="ghcr.io/cristake007/fluidweb:v9.9-alpha@sha256:$(printf '9%.0s' {1..64})"
+[[ "$(PRODUCTION_IMAGE="$newer" production_saved_image "$directory")" == "$PRODUCTION_IMAGE" ]]
+if PRODUCTION_IMAGE="$newer" production_resume fluidweb-prod "$directory" "$ROOT" 2>/dev/null; then exit 1; fi
+[[ "$(production_saved_image "$directory")" == "$PRODUCTION_IMAGE" ]]
 
 # 3e. Interrupted while writing files: only the 0600 secret copy exists.
 mkdir "$fixture/r5"; directory="$fixture/r5/fluidweb-prod"; new_instance r5/fluidweb-prod

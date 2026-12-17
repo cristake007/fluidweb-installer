@@ -123,11 +123,39 @@ production_resume() (
   local name="$1" directory="$2" root="$3" callback="${4:-}"
   production_preconditions "$directory" || return 1
   [[ ! -e "$directory/production.ready" && ! -L "$directory/production.ready" ]] || return 1
+  local saved='' replaced=''
+  # The application of this installation was never ready, so it may move to
+  # the installer's image, e.g. when the saved release was broken. Instances
+  # that were ready once keep their saved image.
+  if saved="$(production_saved_image "$directory" 2>/dev/null)" && [[ "$saved" != "$PRODUCTION_IMAGE" ]]; then
+    if ! production_replace_image "$directory"; then
+      echo 'The saved release image could not be replaced. Nothing was changed.' >&2; return 1
+    fi
+    replaced="$saved"
+  fi
   if ! production_prepare_files "$directory" "$root"; then
     echo 'Existing Production runtime files could not be verified. Nothing was changed.' >&2; return 1
   fi
+  if [[ -n "$replaced" ]]; then
+    printf 'Release image replaced: %s -> %s\n' "$replaced" "$PRODUCTION_IMAGE" >> "$directory/production.log" || return 1
+  fi
   printf '%s\n' "Resuming release image stage: $(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$directory/production.log" || return 1
   production_start "$name" "$directory" "$callback"
+)
+
+# Atomic: the file is either the old or the new complete content.
+production_replace_image() (
+  umask 077
+  local directory="$1" port tmp
+  production_image_valid "$PRODUCTION_IMAGE" || return 1
+  port="$(production_port "$directory")" || return 1
+  tmp="$(mktemp -- "$directory/.production.env.XXXXXXXX")" || return 1
+  if printf 'FLUIDWEB_IMAGE=%s\nFLUIDWEB_PRODUCTION_PORT=%s\n' "$PRODUCTION_IMAGE" "$port" > "$tmp" &&
+     mv -f -- "$tmp" "$directory/production.env"; then
+    return 0
+  fi
+  rm -f -- "$tmp"
+  return 1
 )
 
 # Final HTTP checks through host Nginx. Completion is marked separately, only
