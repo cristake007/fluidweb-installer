@@ -80,7 +80,7 @@ backup_run_operation() {
     echo_success "$action: completed."
   else
     echo_error "$action failed. Review the diagnostics above."
-    echo_info 'Any completed safety backup is retained. Check instance status before continuing.'
+    echo_info 'Check instance status before continuing.'
   fi
   pause
   return 0
@@ -114,7 +114,8 @@ instance_backup_action() {
         [[ "$id" != back ]] || continue
         if [[ "$choice" == restore ]]; then
           echo_info 'Restore replaces the database and custom files of this instance.'
-          printf '%s\n' 'Configuration and secrets must match. A safety backup will be created first.'
+          echo_error 'Everything entered after this backup will be lost.'
+          printf '%s\n' 'Configuration and secrets must match. To keep the current data too, cancel and use Create backup first.'
         elif [[ "$choice" == delete ]]; then
           echo_info 'The selected backup will be permanently deleted.'
         fi
@@ -130,7 +131,7 @@ instance_backup_action() {
     rc=$?
     set -e
     if (( rc == 130 )); then
-      echo_info 'Operation interrupted. Check instance status and any safety backup before continuing.'
+      echo_info 'Operation interrupted. Check instance status before continuing.'
       pause
     elif (( rc != 0 )); then
       echo_error 'Backup operation did not complete.'

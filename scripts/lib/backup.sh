@@ -271,6 +271,57 @@ backup_psql_admin() {
     psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres
 }
 
+# The previous database and custom files are set aside until the restored ones
+# are verified. Put them back after a failure. Uses backup_restore's variables.
+backup_restore_revert() {
+  local id state
+  # An open connection would block the rename.
+  for id in "$resume_frontend" "$resume_backend"; do
+    [[ -n "$id" ]] || continue
+    state="$(lifecycle_container_state "$id")" || return 1
+    case "$state" in
+      exited\|*|created\|*) ;;
+      *) lifecycle_stop_service "$id" Application || return 1 ;;
+    esac
+  done
+  # Renaming is transactional: it fails as a whole if the old database is gone.
+  backup_psql_admin "$db" <<SQL || return 1
+BEGIN;
+ALTER DATABASE fluidweb RENAME TO $tempdb;
+ALTER DATABASE $olddb RENAME TO fluidweb;
+COMMIT;
+SQL
+  if [[ -d "$stage/old-custom" ]]; then
+    if [[ -d "$directory/custom" ]]; then mv -T -- "$directory/custom" "$stage/new-custom" || return 1; fi
+    mv -T -- "$stage/old-custom" "$directory/custom" || return 1
+  fi
+  health_database_query "$db" "$directory" || return 1
+  docker_install_command "$DOCKER_ACCESS" exec --user postgres "$db" dropdb --if-exists "$tempdb" >/dev/null 2>&1 || :
+  rm -rf --one-file-system -- "$stage" || :
+}
+
+# Runs on every exit of backup_restore and uses its variables.
+backup_restore_finish() {
+  if (( swapped == 0 && switching == 0 )); then
+    if (( temp_created )); then
+      docker_install_command "$DOCKER_ACCESS" exec --user postgres "$db" dropdb --if-exists "$tempdb" >/dev/null 2>&1 || :
+    fi
+    if [[ -n "$stage" ]]; then rm -rf --one-file-system -- "$stage" || :; fi
+    backup_resume || rc=1
+    echo 'Restore did not complete. The current data was not changed.' >&2
+  elif (( completed )); then
+    return 0
+  elif (( swapped )) && backup_restore_revert; then
+    echo 'Restore did not complete. The previous data was put back.' >&2
+    backup_resume || rc=1
+  else
+    echo 'Database switch incomplete or unconfirmed. Application remains stopped. Nothing was deleted.' >&2
+    echo "Previous database name: $olddb. Staging database name: $tempdb. Recovery directory: $stage" >&2
+  fi
+}
+
+# No backup is created here: the current data is replaced, as the menu states.
+# Until the restored data is verified, a failure puts the current data back.
 backup_restore() (
   set +x
   trap 'exit 130' INT
@@ -278,7 +329,7 @@ backup_restore() (
   trap 'exit 129' HUP
   umask 077
   local name="$1" directory="$2" environment="$3" root="$4" id="$5" confirmation="$6"
-  local path ids db backend frontend safety='' stage='' tempdb='' olddb='' suffix
+  local path ids db backend frontend stage='' tempdb='' olddb='' suffix
   local resume_backend='' resume_frontend='' rc swapped=0 completed=0 temp_created=0 switching=0
   [[ "$confirmation" == "$id" ]] || return 1
   path="$(backup_bundle_path "$name" "$id")" || return 1
@@ -290,23 +341,8 @@ backup_restore() (
     echo 'Backup configuration, secrets or PostgreSQL image differ. Automatic restore refused.' >&2; return 1;
   }
   backup_custom_ready "$directory" "$ids" || return 1
-  trap 'rc=$?; trap - EXIT
-    if (( swapped == 0 && switching == 0 )); then
-      if (( temp_created )); then
-        docker_install_command "$DOCKER_ACCESS" exec --user postgres "$db" dropdb --if-exists "$tempdb" >/dev/null 2>&1 || :
-      fi
-      if [[ -n "$stage" ]]; then rm -rf --one-file-system -- "$stage" || :; fi
-      backup_resume || rc=1
-    elif (( completed )); then
-      backup_resume || rc=1
-    else
-      echo "Database switch incomplete or unconfirmed. Application remains stopped. Safety backup: $safety" >&2
-      echo "Previous database name: $olddb. Staging database name: $tempdb. Recovery directory: $stage" >&2
-    fi
-    exit "$rc"' EXIT
+  trap 'rc=$?; trap - EXIT; backup_restore_finish; exit "$rc"' EXIT
   backup_quiesce "$backend" "$frontend" || return 1
-  safety="$(backup_create_bundle "$name" "$directory" "$environment" "$root" "$db" "$ids" pre-restore)" || return 1
-  printf 'Safety backup: %s\n' "$safety"
   stage="$(mktemp -d "$directory/.restore.XXXXXXXX")" || return 1
   suffix="${stage##*.}"
   [[ "$suffix" =~ ^[a-zA-Z0-9]{8}$ ]] || return 1
@@ -321,8 +357,8 @@ backup_restore() (
   temp_created=1
   docker_install_command "$DOCKER_ACCESS" exec -i --user postgres "$db" \
     pg_restore --exit-on-error --single-transaction --dbname="$tempdb" < "$path/database.dump" || return 1
-  # Treat a failed/ambiguous switch conservatively: retain both databases and
-  # the safety bundle, and do not restart application services automatically.
+  # Treat an ambiguous switch conservatively: retain both databases and do not
+  # restart application services automatically.
   switching=1
   if ! backup_psql_admin "$db" <<SQL
 BEGIN;
@@ -338,9 +374,15 @@ SQL
   if ! health_database_query "$db" "$directory"; then
     echo 'Restored database connection could not be verified.' >&2; return 1
   fi
-  docker_install_command "$DOCKER_ACCESS" exec --user postgres "$db" dropdb "$olddb" || return 1
-  rm -rf --one-file-system -- "$stage" || return 1
+  # The previous data is removed only after the application runs on the restored data.
+  if ! backup_resume; then
+    echo 'The application did not start with the restored data.' >&2; return 1
+  fi
   completed=1
+  docker_install_command "$DOCKER_ACCESS" exec --user postgres "$db" dropdb "$olddb" ||
+    echo "The previous database could not be removed: $olddb" >&2
+  rm -rf --one-file-system -- "$stage" ||
+    echo "Temporary files could not be removed: $stage" >&2
   echo 'Database and custom files restored.'
 )
 
