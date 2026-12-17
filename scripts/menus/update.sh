@@ -1,7 +1,20 @@
 #!/usr/bin/env bash
 # Update page uses the existing ANSI selector and explicit confirmation.
+update_history_report() {
+  local directory="$1" columns="$2" file
+  if ! file="$(update_history_file "$directory")"; then
+    echo_error 'Update history cannot be read: unexpected file owner or permissions.'
+  elif [[ ! -s "$file" ]]; then
+    echo_info 'No updates have been installed yet.'
+  else
+    printf '%s\n\n' "$columns"
+    tail -n 20 -- "$file"
+  fi
+}
+
 instance_update_action() {
-  local name="$1" directory="$2" environment="$3" root choice current target='' checked='' scope='' status='Not checked' candidate file confirmation rc
+  local name="$1" directory="$2" environment="$3" root choice current target='' checked='' scope='' status='Not checked' candidate confirmation rc
+  local -a available
   if [[ "$environment" == Production ]]; then
     production_update_action "$name" "$directory"; return 0
   fi
@@ -23,8 +36,13 @@ instance_update_action() {
       printf '%-21s %s\n' 'Target revision:' "${target:0:12}" 'Update scope:' "${scope:-Unsupported}"
     fi
     printf '\n'
-    menu_select choice check 'check|Check for updates' 'changes|View available changes' \
-      'install|Install update' 'history|Update history' 'back|Back' || return 0
+    # Offer only what can be done now: installing needs a verified update.
+    available=()
+    if [[ -n "$target" && "$target" != "$current" ]]; then
+      if [[ -n "$scope" && "$scope" != current ]]; then available+=('install|Install update'); fi
+      available+=('changes|View available changes')
+    fi
+    menu_select choice check "${available[@]}" 'check|Check for updates' 'history|Update history' 'back|Back' || return 0
     case "$choice" in
       back) return 0 ;;
       check)
@@ -39,24 +57,16 @@ instance_update_action() {
         else echo_error 'Could not check origin/dev.'; pause; fi ;;
       changes)
         ui_screen "Manage / $name / View available changes" ''
-        if [[ -n "$target" && "$target" != "$current" && "$checked" == "$current" ]]; then
-          update_git "$root" log --max-count=30 --format='%h %s' "$current..$target" || :
-          printf '\n'
-          update_git "$root" diff --stat "$current" "$target" || :
-        else echo_info 'Check for updates first. No available changes to display.'; fi
+        update_git "$root" log --max-count=30 --format='%h %s' "$current..$target" || :
+        printf '\n'
+        update_git "$root" diff --stat "$current" "$target" || :
         pause ;;
       history)
         ui_screen "Manage / $name / Update history" ''
-        if file="$(update_history_file "$directory")" && [[ -f "$file" ]]; then
-          printf '%s\n\n' 'UTC | Status | Previous revision | Target revision | Scope | Backup'
-          tail -n 20 -- "$file"
-        else echo_info 'No accessible update history.'; fi
+        update_history_report "$directory" 'UTC | Status | Previous revision | Target revision | Scope | Backup'
         pause ;;
       install)
         ui_screen "Manage / $name / Install update" ''
-        if [[ "$checked" != "$current" || -z "$target" || -z "$scope" || "$scope" == current ]]; then
-          echo_info 'Check for a supported available update first.'; pause; continue
-        fi
         if ! update_worktree_clean "$root" "$scope"; then
           echo_error 'Local changes or unversioned frontend workspace prevent this update.'
           pause; continue
@@ -94,7 +104,8 @@ instance_update_action() {
 
 # Production: the current release comes from the GHCR alpha channel.
 production_update_action() {
-  local name="$1" directory="$2" choice current target='' status='Not checked' candidate confirmation rc file purpose
+  local name="$1" directory="$2" choice current target='' status='Not checked' candidate confirmation rc purpose
+  local -a available
   while true; do
     ui_screen "Manage / $name / Update" ''
     current="$(production_saved_image "$directory" 2>/dev/null)" || current=''
@@ -105,7 +116,9 @@ production_update_action() {
       printf '%-21s %s\n' 'New release:' "$(production_release_label "$target")"
     fi
     printf '\n'
-    menu_select choice check 'check|Check for updates' 'install|Install update' 'history|Update history' 'back|Back' || return 0
+    available=()
+    if [[ -n "$target" ]]; then available=('install|Install update'); fi
+    menu_select choice check "${available[@]}" 'check|Check for updates' 'history|Update history' 'back|Back' || return 0
     case "$choice" in
       back) return 0 ;;
       check)
@@ -125,16 +138,10 @@ production_update_action() {
         fi ;;
       history)
         ui_screen "Manage / $name / Update history" ''
-        if file="$(update_history_file "$directory")" && [[ -f "$file" ]]; then
-          printf '%s\n\n' 'UTC | Status | Previous release | New release | Scope | Backup'
-          tail -n 20 -- "$file"
-        else echo_info 'No accessible update history.'; fi
+        update_history_report "$directory" 'UTC | Status | Previous release | New release | Scope | Backup'
         pause ;;
       install)
         ui_screen "Manage / $name / Install update" ''
-        if [[ -z "$target" ]]; then
-          echo_info 'Check for an available update first.'; pause; continue
-        fi
         printf '%-21s %s\n' 'Installed release:' "$(production_release_label "$current")" \
           'New release:' "$(production_release_label "$target")"
         printf '\n'

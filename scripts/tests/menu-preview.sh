@@ -97,15 +97,34 @@ assert_contains "$out" 'permanently deleted'
 assert_absent "$out" BACKUP_RESTORE:
 assert_absent "$out" BACKUP_DELETE:
 
-out="$(screen_case 'Update / history / unchecked install / check / changes / cancel' $'history\ninstall\ncheck\nchanges\ninstall\nback\nback\n' instance_update_action fluidweb-dev "$dev" Development)"
-assert_contains "$out" 'No accessible update history'
-assert_contains "$out" 'Check for a supported available update first.'
+out="$(screen_case 'Update / history / check / changes / cancel' $'history\ncheck\nchanges\ninstall\nback\nback\n' instance_update_action fluidweb-dev "$dev" Development)"
+assert_contains "$out" 'No updates have been installed yet.'
 assert_contains "$out" 'Update available'
 assert_contains "$out" CHANGE_FIXTURE
 assert_absent "$out" UPDATE_APPLY_CALLED
 out="$(screen_case 'Update / check shows both revisions' $'check\nback\n' instance_update_action fluidweb-dev "$dev" Development)"
 assert_contains "$out" 'Target revision:      bbbbbbbbbbbb'
 assert_absent "$out" 'Press Enter to continue'
+# Install and changes are offered only while an update is available.
+out="$(screen_case 'Update / not checked' $'install\nchanges\nback\n' instance_update_action fluidweb-dev "$dev" Development)"
+assert_absent "$out" 'Install update'
+assert_absent "$out" 'View available changes'
+out="$( (update_fetch() { update_revision; }; update_scope() { printf 'current\n'; }
+  screen_case 'Update / up to date' $'check\nback\n' instance_update_action fluidweb-dev "$dev" Development) )"
+assert_contains "$out" 'Up to date'
+assert_absent "$out" 'Install update'
+assert_absent "$out" 'View available changes'
+out="$( (update_scope() { return 1; }
+  screen_case 'Update / unsupported' $'check\nback\n' instance_update_action fluidweb-dev "$dev" Development) )"
+assert_contains "$out" 'Unsupported or divergent'
+assert_absent "$out" 'Install update'
+printf 'HISTORY_FIXTURE\n' > "$dev/update-history.tsv"
+out="$(screen_case 'Update / existing history' $'history\nback\n' instance_update_action fluidweb-dev "$dev" Development)"
+assert_contains "$out" HISTORY_FIXTURE
+rm -- "$dev/update-history.tsv"
+out="$( (update_history_file() { return 1; }
+  screen_case 'Update / unreadable history' $'history\nback\n' instance_update_action fluidweb-dev "$dev" Development) )"
+assert_contains "$out" 'Update history cannot be read'
 # Production update: release from the alpha channel, safety backup, rollback.
 (
   INSTALLED="ghcr.io/cristake007/fluidweb:v1.1-alpha@sha256:$(printf '1%.0s' {1..64})"
@@ -116,9 +135,8 @@ assert_absent "$out" 'Press Enter to continue'
   production_log_ready() { return 0; }
   production_release_image() { printf '%s\n' "$RELEASE"; }
   production_update_apply() { printf 'PRODUCTION_UPDATE:%s|%s|%s\n' "$@"; }
-  out="$(screen_case 'Update Production / history / unchecked install / check / cancel' $'history\ninstall\ncheck\ninstall\nback\nback\n' instance_update_action fluidweb-prod "$prod" Production)"
-  assert_contains "$out" 'No accessible update history'
-  assert_contains "$out" 'Check for an available update first.'
+  out="$(screen_case 'Update Production / history / check / cancel' $'history\ncheck\ninstall\nback\nback\n' instance_update_action fluidweb-prod "$prod" Production)"
+  assert_contains "$out" 'No updates have been installed yet.'
   assert_contains "$out" 'Installed release:    v1.1-alpha (sha256:111111111111)'
   assert_contains "$out" 'New release:          v1.2-alpha (sha256:222222222222)'
   assert_contains "$out" 'previous release and data are restored automatically'
@@ -140,7 +158,8 @@ assert_absent "$out" 'Press Enter to continue'
   out="$( (RELEASE="$INSTALLED"
     screen_case 'Update Production / up to date' $'check\ninstall\nback\n' instance_update_action fluidweb-prod "$prod" Production) )"
   assert_contains "$out" 'Up to date'
-  assert_contains "$out" 'Check for an available update first.'
+  assert_contains "$out" 'Invalid action.'
+  assert_absent "$out" 'Install update'
   out="$( (COMPLETE=no
     screen_case 'Update Production / unfinished installation' $'check\nback\n' instance_update_action fluidweb-prod "$prod" Production) )"
   assert_contains "$out" 'Only a completed installation can be updated.'
