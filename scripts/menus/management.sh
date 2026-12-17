@@ -280,12 +280,15 @@ instance_action() {
 
 manage_instance() {
   local instance="$1" environment="$2" directory="$3" choice
-  local -a resume
+  local -a resume reinstall
   while true; do
     resume=()
     if [[ "$environment" == Production ]] && ! production_installation_complete "$directory"; then
       resume=('resume|Resume installation')
     fi
+    # Clean reinstall exists only for Development.
+    reinstall=()
+    if [[ "$environment" == Development ]]; then reinstall=('reinstall|Clean reinstall'); fi
     ui_screen 'Manage FluidWeb' ''
     printf '%-18s %s\n' 'Instance:' "$instance" 'Environment:' "$environment" \
       'Status:' "$(lifecycle_status "$instance" "$directory" "$environment")"
@@ -293,7 +296,7 @@ manage_instance() {
     menu_select choice start "${resume[@]}" \
       'start|Start' 'stop|Stop' 'restart|Restart' 'logs|View logs' \
       'health|Health check' 'backup|Backup & restore' \
-      'update|Update' 'password|Reset password' 'reinstall|Clean reinstall' 'uninstall|Uninstall' 'back|Back' || return 0
+      'update|Update' 'password|Reset password' "${reinstall[@]}" 'uninstall|Uninstall' 'back|Back' || return 0
     case "$choice" in
       resume) instance_action 'Resume installation' "$instance" "$environment" "$directory" ;;
       start) instance_action 'Start' "$instance" "$environment" "$directory" ;;

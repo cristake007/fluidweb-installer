@@ -67,6 +67,10 @@ assert_contains "$out" 'Development (fluidweb-dev)'
 assert_contains "$out" 'Production (fluidweb-prod)'
 assert_contains "$out" 'Manage FluidWeb'
 for label in Start Stop Restart 'View logs' 'Health check' 'Backup & restore' Update 'Clean reinstall' Uninstall Back; do assert_contains "$out" "$label"; done
+out="$(screen_case 'Production menu / no Clean reinstall' $'reinstall\nback\n' manage_instance fluidweb-prod Production "$prod")"
+assert_absent "$out" 'Clean reinstall'
+assert_contains "$out" 'Invalid action.'
+assert_contains "$out" Uninstall
 out="$(screen_case 'Start / Stop / Restart dispatch' $'start\nstop\nrestart\nback\n' manage_instance fluidweb-dev Development "$dev")"
 for action in Start Stop Restart; do assert_contains "$out" "LIFECYCLE:$action|fluidweb-dev|$dev|Development"; done
 
