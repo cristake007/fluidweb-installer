@@ -10,6 +10,9 @@ source "$ROOT/scripts/lib/database.sh"
 source "$ROOT/scripts/lib/application.sh"
 source "$ROOT/scripts/lib/backend.sh"
 source "$ROOT/scripts/lib/reinstall.sh"
+source "$ROOT/scripts/lib/lifecycle.sh"
+source "$ROOT/scripts/lib/admin.sh"
+SCRIPT_DIR="$ROOT/scripts"
 fixture="$(mktemp -d)"
 name="fw-test-$(id -u)-$$"
 runtime="$fixture/$name"
@@ -65,8 +68,23 @@ backend_compose "$name" "$runtime" "$ROOT" exec -T backend bash -c '
 '
 [[ "$(stat -c %a "$runtime/secrets/database-password")" == 600 ]]
 printf '\n[PASS] Java HTTP/JDBC readiness, non-root JVM, protected host secret (operator UID %s)\n' "$(id -u)"
+# fluidweb-admin through the installer: create, exists, reset-password.
+# Passwords stay in memory; only their properties are checked and printed.
+admin_rc() { local rc=0; admin_account "$@" >/dev/null || rc=$?; printf '%s\n' "$rc"; }
+first="$(admin_account create "$name" "$runtime" Development)"
+[[ -n "$first" && "$first" != *[[:space:]]* ]]
+[[ "$(admin_rc create "$name" "$runtime" Development)" == 3 ]]
+second="$(admin_account reset-password "$name" "$runtime" Development)"
+[[ -n "$second" && "$second" != "$first" ]]
+# The pattern comes through a pipe, never as a process argument.
+if grep -rqF --exclude-dir=source -f <(printf '%s\n' "$second") -- "$runtime" 2>/dev/null; then echo 'Password found in runtime files' >&2; exit 1; fi
+first=''; second=''
+printf '[PASS] fluidweb-admin create, exists (3) and reset-password\n'
 # Exercise the exact supported destructive reset for this disposable test only.
 database_reinstall "$name" "$runtime" "$ROOT" "$name"
 backend_install "$name" "$runtime" "$ROOT"
 [[ "$(cat "$runtime/backend.ready")" == BACKEND_STATE=ready ]]
+# After the database reset the account is gone: reset reports 4, create works.
+[[ "$(admin_rc reset-password "$name" "$runtime" Development)" == 4 ]]
+[[ -n "$(admin_account create "$name" "$runtime" Development)" ]]
 printf '[PASS] Verified Clean reinstall (operator UID %s)\n' "$(id -u)"
