@@ -77,7 +77,13 @@ def expect(marker, keys=None):
 try:
     expect(b"\x1b[?1049h")
     expect(b"> New installation", b"\n")
-    expect(b"> Development", b"\n")
+    # A pasted block must not select a menu entry or answer later questions.
+    paste = b"INSTALLATION COMPLETE\nUsername: admin\n\nCopy it now.\n/opt/x\nlast line"
+    expect(b"> Development", paste)
+    time.sleep(0.5)
+    os.write(master, b"\n")
+    expect(b"Instance name [fluidweb-dev]", paste)
+    expect(b"More than one line was pasted.")
     expect(b"Instance name [fluidweb-dev]", b"terminal-dev\n")
     expect(b"/terminal-dev]", b"\n")
     expect(b"> Localhost", b"\n")

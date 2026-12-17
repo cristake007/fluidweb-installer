@@ -55,6 +55,12 @@ assert_contains "$out" 'Enter a domain without scheme, path or port.'
 assert_contains "$out" 'Upstream port 8125 already has a TCP listener.'
 assert_contains "$out" "INSTALL_ARGS:Production|team-prod|$fixture/team-prod|app.example.com|8126"
 
+printf -v input 'development\n\nThe password is shown only once.\n\n%s\nlocal\n8096\ninstall\n' "$dev"
+out="$(screen_case 'Configuration / rejected runtime directory is not suggested again' "$input" new_installation_flow)"
+[[ "$(grep -Fc "Runtime directory [$dev]" <<< "$out")" == 2 ]]
+assert_absent "$out" 'Runtime directory [The password'
+assert_contains "$out" "INSTALL_ARGS:Development|fluidweb-dev|$dev|127.0.0.1|8096"
+
 out="$(screen_case 'Manage installations / missing slots' $'back\n' manage_installations)"
 assert_contains "$out" 'Manage Installations'
 assert_contains "$out" 'Runtime directory absent'

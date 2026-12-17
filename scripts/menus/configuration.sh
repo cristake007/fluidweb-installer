@@ -25,7 +25,7 @@ new_installation_flow() {
     pause; return 0
   fi
   access_mode=local
-  local previous_name
+  local previous_name previous_directory
   port=''
   while true; do
     ui_screen "New Installation / $mode / Configuration" ''
@@ -36,9 +36,10 @@ new_installation_flow() {
       echo_error 'Invalid instance name.'; name="$previous_name"; pause; continue
     fi
     if [[ "$directory" == */"$previous_name" ]]; then directory="${directory%/*}/$name"; fi
+    previous_directory="$directory"
     ui_field directory 'Runtime directory' "$directory" || return 0
     if ! error="$(instance_slot_candidate "$mode" "$name" "$directory" 2>&1)"; then
-      echo_error "$error"; pause; continue
+      echo_error "$error"; directory="$previous_directory"; pause; continue
     fi
     if [[ "$mode" == Development ]]; then
       menu_select access_mode "$access_mode" \

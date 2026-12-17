@@ -44,10 +44,24 @@ ui_screen() {
   fi
 }
 
+# A pasted block arrives at once. Discard what is left of it, so its lines
+# never answer later questions. Succeeds when the rest contained text.
+ui_discard_paste() {
+  local _chunk _text=1
+  [[ -t 0 ]] || return 1
+  while true; do
+    _chunk=''
+    IFS= read -rs -N 1024 -t 0.1 _chunk || :
+    [[ -n "$_chunk" ]] || return "$_text"
+    if [[ "$_chunk" == *[![:space:]]* ]]; then _text=0; fi
+  done
+}
+
 pause() {
   echo_info 'Press Enter to continue...'
   if [[ -t 0 ]]; then
     IFS= read -r || true
+    ui_discard_paste || :
   fi
 }
 
@@ -75,7 +89,10 @@ ui_read_key() {
         printf '%s' ignore
       fi
       ;;
-    *) printf '%s' ignore ;;
+    *)
+      # Text has no meaning in a menu; the newline of a paste must not select.
+      ui_discard_paste || :
+      printf '%s' ignore ;;
   esac
 }
 
@@ -197,8 +214,15 @@ menu_select() {
 
 ui_field() {
   local result="$1" label="$2" default="$3" answer
-  printf '%b%s [%s]:%b ' "$YELLOW" "$label" "$default" "$NC"
-  IFS= read -r answer || return 1
+  # Remember the position, so a refused paste can be erased from the screen.
+  if (( UI_ALTERNATE )); then printf '\0337'; fi
+  while true; do
+    printf '%b%s [%s]:%b ' "$YELLOW" "$label" "$default" "$NC"
+    IFS= read -r answer || return 1
+    ui_discard_paste || break
+    if (( UI_ALTERNATE )); then printf '\0338\033[J'; fi
+    echo_error 'More than one line was pasted. Nothing was used; enter a single value.'
+  done
   [[ "$answer" != :back ]] || return 1
   printf -v "$result" '%s' "${answer:-$default}"
 }
