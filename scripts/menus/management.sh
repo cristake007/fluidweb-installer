@@ -187,7 +187,7 @@ instance_lifecycle_action() {
 }
 
 uninstall_action() {
-  local name="$1" directory="$2" environment="$3" root ids confirmation='' error
+  local name="$1" directory="$2" environment="$3" root ids choice confirmation='' error
   root="$(realpath -e -- "$SCRIPT_DIR/..")" || return 0
   ui_screen "Manage / $name / Uninstall" ''
   if ! select_docker_access 'runtime cleanup, Nginx and slot registration'; then pause; return 0; fi
@@ -209,9 +209,10 @@ uninstall_action() {
   printf '  - %s\n' "Backups in $BACKUP_ROOT/$name" \
     'The installer, Docker, Nginx and other projects'
   printf '\n%s\n\n' 'Restore does not accept these backups in a new installation.'
-  printf '%s\n' 'Press Enter without typing anything to cancel.'
+  menu_select choice back 'uninstall|Uninstall' 'back|Cancel' || return 0
+  [[ "$choice" == uninstall ]] || return 0
+  printf '\n'
   ui_field confirmation "Type $name to uninstall" '' || return 0
-  [[ -n "$confirmation" ]] || return 0
   [[ "$confirmation" == "$name" ]] || { echo_info 'Uninstall canceled.'; pause; return 0; }
   printf '\n'
   ui_progress_init 'Uninstall instance'
