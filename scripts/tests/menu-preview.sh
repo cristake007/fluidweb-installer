@@ -135,9 +135,19 @@ out="$(screen_case 'Clean reinstall / wrong confirmation' $'wrong\n' clean_reins
 assert_contains "$out" 'Clean reinstall canceled.'
 assert_absent "$out" APPLICATION_PREPARE_CALLED
 assert_absent "$out" REINSTALL_CALLED
-out="$(screen_case 'Uninstall / wrong confirmation' $'instance\nwrong\n' uninstall_action fluidweb-dev "$dev" Development)"
+out="$(screen_case 'Uninstall / wrong confirmation' $'wrong\n' uninstall_action fluidweb-dev "$dev" Development)"
 assert_contains "$out" 'Uninstall canceled.'
 assert_absent "$out" UNINSTALL_CALLED
+for label in 'Will be permanently deleted:' 'Database, with all its data' 'Will be kept:' "Backups in $BACKUP_ROOT/fluidweb-dev"; do assert_contains "$out" "$label"; done
+assert_absent "$out" 'Application source code'
+for input in $'\n' $':back\n'; do
+  out="$(screen_case 'Uninstall / cancel without typing' "$input" uninstall_action fluidweb-dev "$dev" Development)"
+  assert_absent "$out" UNINSTALL_CALLED
+done
+mkdir "$dev/source"
+out="$(screen_case 'Uninstall / source code warning' $'\n' uninstall_action fluidweb-dev "$dev" Development)"
+assert_contains "$out" 'Application source code, with any changes made on this server'
+rmdir "$dev/source"
 out="$(screen_case 'Orphan recovery / cancel' $'back\n' orphan_recovery_action)"
 assert_contains "$out" 'Release orphan Development slot'
 assert_absent "$out" ORPHAN_RESET_CALLED

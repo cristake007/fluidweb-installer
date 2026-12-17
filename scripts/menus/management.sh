@@ -187,7 +187,7 @@ instance_lifecycle_action() {
 }
 
 uninstall_action() {
-  local name="$1" directory="$2" environment="$3" root ids choice confirmation='' source_confirmation='' error
+  local name="$1" directory="$2" environment="$3" root ids confirmation='' error
   root="$(realpath -e -- "$SCRIPT_DIR/..")" || return 0
   ui_screen "Manage / $name / Uninstall" ''
   if ! select_docker_access 'runtime cleanup, Nginx and slot registration'; then pause; return 0; fi
@@ -196,20 +196,24 @@ uninstall_action() {
     echo_error "${ids:-Instance could not be verified. No changes were made.}"
     pause; return 0
   fi
-  printf '%-22s %s\n' 'Instance:' "$name" 'Runtime directory:' "$directory"
-  echo_error 'Uninstall permanently deletes the selected containers, database volume, network, runtime files, secrets and logs.'
-  printf '%s\n\n' 'Installer checkout, shared images, host packages and external backups are retained.'
+  printf '%-11s %s\n' 'Instance:' "$name ($environment)" 'Directory:' "$directory"
+  printf '\n'
+  echo_error 'Will be permanently deleted:'
+  printf '  - %s\n' 'Database, with all its data' 'Custom files, settings, passwords and logs' \
+    'Application containers and the Nginx site'
   if [[ -e "$directory/source" || -L "$directory/source" ]]; then
-    echo_error 'The instance application checkout, including local changes and Git history, will also be deleted.'
+    printf '  - %s\n' 'Application source code, with any changes made on this server'
   fi
-  menu_select choice back 'instance|Uninstall instance' 'back|Cancel' || return 0
-  [[ "$choice" == instance ]] || return 0
-  ui_field confirmation "Type $name to confirm" '' || return 0
+  printf '\n'
+  echo_success 'Will be kept:'
+  printf '  - %s\n' "Backups in $BACKUP_ROOT/$name" \
+    'The installer, Docker, Nginx and other projects'
+  printf '\n%s\n\n' 'Restore does not accept these backups in a new installation.'
+  printf '%s\n' 'Press Enter without typing anything to cancel.'
+  ui_field confirmation "Type $name to uninstall" '' || return 0
+  [[ -n "$confirmation" ]] || return 0
   [[ "$confirmation" == "$name" ]] || { echo_info 'Uninstall canceled.'; pause; return 0; }
-  if [[ -e "$directory/source" || -L "$directory/source" ]]; then
-    ui_field source_confirmation "Type $directory/source to confirm source deletion" '' || return 0
-    [[ "$source_confirmation" == "$directory/source" ]] || { echo_info 'Uninstall canceled.'; pause; return 0; }
-  fi
+  printf '\n'
   ui_progress_init 'Uninstall instance'
   ui_progress_update 0 RUNNING
   if ! ui_progress_capture error 0 uninstall_instance "$name" "$directory" "$root" "$environment" "$confirmation"; then

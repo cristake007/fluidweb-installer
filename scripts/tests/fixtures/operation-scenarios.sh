@@ -37,7 +37,7 @@
     }
     run_case lifecycle $'Development\nstart\nback\nback\n' 'Start completed' 'Fixture failure in lifecycle' \
       "lifecycle Start team-dev $dev Development ui_progress_report" manage_installations
-    run_case uninstall $'instance\nteam-dev\n'"$dev/source"$'\n' 'Instance removed' 'Fixture failure in uninstall' \
+    run_case uninstall $'team-dev\n' 'Instance removed' 'Fixture failure in uninstall' \
       "uninstall team-dev $dev $ROOT Development team-dev ui_progress_report" uninstall_action team-dev "$dev" Development
     run_case reinstall $'team-dev\n' 'INSTALLATION COMPLETE' 'Fixture failure in reinstall' \
       "reinstall team-dev $dev $ROOT team-dev ui_progress_report" clean_reinstall_action team-dev "$dev" Development
