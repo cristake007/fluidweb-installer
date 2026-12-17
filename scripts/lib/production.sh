@@ -1,11 +1,43 @@
 #!/usr/bin/env bash
-# Pinned alpha release; Production never builds application sources on the host.
-# Used only for new installations, or unfinished ones that have not saved an
-# image yet. An existing instance always keeps the image in its production.env.
-PRODUCTION_IMAGE='ghcr.io/cristake007/fluidweb:v1.0-alpha@sha256:201f2e4ae185f5b8d774d67c5215485ba0310f789c982ca17a86226a4d732f73'
+# Production never builds application sources on the host. The application's
+# release workflow moves the alpha channel to each verified release. A new
+# installation reads the channel once and pins the result in production.env as
+# <repository>:<version>@sha256:<digest>; the instance never follows it again.
+PRODUCTION_REPOSITORY='ghcr.io/cristake007/fluidweb'
+PRODUCTION_CHANNEL="$PRODUCTION_REPOSITORY:alpha"
 
 production_image_valid() {
   [[ "$1" =~ ^ghcr\.io/cristake007/fluidweb:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}@sha256:[0-9a-f]{64}$ ]]
+}
+
+# Print the pinned image of the current alpha release. Pull output goes to log.
+production_release_image() {
+  local log="$1" info version digests item digest=''
+  docker_install_command "$DOCKER_ACCESS" pull "$PRODUCTION_CHANNEL" >> "$log" 2>&1 || return 1
+  info="$(docker_install_command "$DOCKER_ACCESS" image inspect \
+    --format '{{index .Config.Labels "org.opencontainers.image.version"}}|{{range .RepoDigests}}{{.}} {{end}}' \
+    "$PRODUCTION_CHANNEL" 2>> "$log")" || return 1
+  IFS='|' read -r version digests <<< "$info"
+  [[ "$version" =~ ^v[0-9]+\.[0-9]+-alpha$ ]] || return 1
+  for item in $digests; do
+    if [[ "$item" == "$PRODUCTION_REPOSITORY@sha256:"* ]]; then digest="${item#*@}"; fi
+  done
+  production_image_valid "$PRODUCTION_REPOSITORY:$version@$digest" || return 1
+  printf '%s\n' "$PRODUCTION_REPOSITORY:$version@$digest"
+}
+
+production_release_error() {
+  printf 'The current FluidWeb release could not be read from %s. See %s.\n' "$PRODUCTION_CHANNEL" "$1/production.log" >&2
+}
+
+# Create production.log, or accept it only as this user's regular file.
+production_log_ready() {
+  local log="$1/production.log"
+  if [[ -e "$log" || -L "$log" ]]; then
+    [[ -f "$log" && ! -L "$log" && -O "$log" ]]
+  else
+    ( umask 077; : > "$log" )
+  fi
 }
 
 production_port() {
@@ -52,7 +84,7 @@ production_preconditions() {
 production_prepare_files() (
   umask 077
   set -C
-  local directory="$1" root="$2" port item copy="$1/secrets/production-database-password"
+  local directory="$1" root="$2" image="$3" port item copy="$1/secrets/production-database-password"
   port="$(production_port "$directory")" || return 1
   for item in compose.production.yaml production.env production.log secrets/production-database-password; do
     if [[ -e "$directory/$item" || -L "$directory/$item" ]]; then
@@ -75,7 +107,8 @@ production_prepare_files() (
   if [[ -e "$directory/production.env" ]]; then
     production_saved_image "$directory" >/dev/null || return 1
   else
-    printf 'FLUIDWEB_IMAGE=%s\nFLUIDWEB_PRODUCTION_PORT=%s\n' "$PRODUCTION_IMAGE" "$port" > "$directory/production.env" || return 1
+    production_image_valid "$image" || return 1
+    printf 'FLUIDWEB_IMAGE=%s\nFLUIDWEB_PRODUCTION_PORT=%s\n' "$image" "$port" > "$directory/production.env" || return 1
   fi
   [[ -e "$directory/production.log" ]] || : > "$directory/production.log"
 )
@@ -106,12 +139,14 @@ production_start() (
 production_install() (
   set +x
   umask 077
-  local name="$1" directory="$2" root="$3" callback="${4:-}" item
+  local name="$1" directory="$2" root="$3" callback="${4:-}" item image
   production_preconditions "$directory" || return 1
   for item in compose.production.yaml production.env production.log production.ready secrets/production-database-password; do
     [[ ! -e "$directory/$item" && ! -L "$directory/$item" ]] || { echo 'Production runtime files already exist.' >&2; return 1; }
   done
-  production_prepare_files "$directory" "$root" || return 1
+  production_log_ready "$directory" || return 1
+  image="$(production_release_image "$directory/production.log")" || { production_release_error "$directory"; return 1; }
+  production_prepare_files "$directory" "$root" "$image" || return 1
   production_start "$name" "$directory" "$callback"
 )
 
@@ -123,21 +158,25 @@ production_resume() (
   local name="$1" directory="$2" root="$3" callback="${4:-}"
   production_preconditions "$directory" || return 1
   [[ ! -e "$directory/production.ready" && ! -L "$directory/production.ready" ]] || return 1
-  local saved='' replaced=''
+  local saved='' replaced='' image
+  if ! production_log_ready "$directory"; then
+    echo 'Existing Production runtime files could not be verified. Nothing was changed.' >&2; return 1
+  fi
+  image="$(production_release_image "$directory/production.log")" || { production_release_error "$directory"; return 1; }
   # The application of this installation was never ready, so it may move to
-  # the installer's image, e.g. when the saved release was broken. Instances
+  # the current release, e.g. when the saved release was broken. Instances
   # that were ready once keep their saved image.
-  if saved="$(production_saved_image "$directory" 2>/dev/null)" && [[ "$saved" != "$PRODUCTION_IMAGE" ]]; then
-    if ! production_replace_image "$directory"; then
+  if saved="$(production_saved_image "$directory" 2>/dev/null)" && [[ "$saved" != "$image" ]]; then
+    if ! production_replace_image "$directory" "$image"; then
       echo 'The saved release image could not be replaced. Nothing was changed.' >&2; return 1
     fi
     replaced="$saved"
   fi
-  if ! production_prepare_files "$directory" "$root"; then
+  if ! production_prepare_files "$directory" "$root" "$image"; then
     echo 'Existing Production runtime files could not be verified. Nothing was changed.' >&2; return 1
   fi
   if [[ -n "$replaced" ]]; then
-    printf 'Release image replaced: %s -> %s\n' "$replaced" "$PRODUCTION_IMAGE" >> "$directory/production.log" || return 1
+    printf 'Release image replaced: %s -> %s\n' "$replaced" "$image" >> "$directory/production.log" || return 1
   fi
   printf '%s\n' "Resuming release image stage: $(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$directory/production.log" || return 1
   production_start "$name" "$directory" "$callback"
@@ -146,11 +185,11 @@ production_resume() (
 # Atomic: the file is either the old or the new complete content.
 production_replace_image() (
   umask 077
-  local directory="$1" port tmp
-  production_image_valid "$PRODUCTION_IMAGE" || return 1
+  local directory="$1" image="$2" port tmp
+  production_image_valid "$image" || return 1
   port="$(production_port "$directory")" || return 1
   tmp="$(mktemp -- "$directory/.production.env.XXXXXXXX")" || return 1
-  if printf 'FLUIDWEB_IMAGE=%s\nFLUIDWEB_PRODUCTION_PORT=%s\n' "$PRODUCTION_IMAGE" "$port" > "$tmp" &&
+  if printf 'FLUIDWEB_IMAGE=%s\nFLUIDWEB_PRODUCTION_PORT=%s\n' "$image" "$port" > "$tmp" &&
      mv -f -- "$tmp" "$directory/production.env"; then
     return 0
   fi

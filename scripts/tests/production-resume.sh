@@ -20,7 +20,9 @@ assert_absent() { [[ "$1" != *"$2"* ]] || { printf 'Unexpected output: %s\n%s\n'
 fingerprint() { sha256sum "$1/instance.conf" "$1"/secrets/database-password "$1"/secrets/postgres-admin-password "$1"/secrets/app-secret; }
 
 OLD_IMAGE='ghcr.io/cristake007/fluidweb:v1.0-alpha@sha256:1111111111111111111111111111111111111111111111111111111111111111'
-[[ "$OLD_IMAGE" != "$PRODUCTION_IMAGE" ]]
+# The current alpha release, as the registry would report it.
+RELEASE_IMAGE='ghcr.io/cristake007/fluidweb:v1.1-alpha@sha256:2222222222222222222222222222222222222222222222222222222222222222'
+production_release_image() { [[ ! -e "$fixture/registry-down" ]] && printf '%s\n' "$RELEASE_IMAGE"; }
 new_instance() {
   local directory="$fixture/$1"
   instance_prepare Production fluidweb-prod "$directory" app.example.com 8124 "$ROOT" >/dev/null
@@ -53,7 +55,7 @@ reinstall_check_runtime fluidweb-prod "$old" "$ROOT" Production
 # Host routing checks run the instance's own image, never the installer default.
 (
   docker_install_command() {
-    [[ "$*" == *" $OLD_IMAGE "* && "$*" != *"$PRODUCTION_IMAGE"* ]] || return 1
+    [[ "$*" == *" $OLD_IMAGE "* && "$*" != *"$RELEASE_IMAGE"* ]] || return 1
     case "$*" in
       *'http://127.0.0.1/api/health/ready') printf '%s' '{"status":"UP"}' ;;
       *'http://127.0.0.1/') printf '%s' '<app-root></app-root>' ;;
@@ -199,11 +201,11 @@ set_state schema empty
 out="$(resume "$directory")"
 assert_contains "$out" 'ALPHA APPLICATION READY'
 expect_ops "$(printf '%s\n' 'start Database' role_count verify_database 'start Database' \
-  "compose_config $PRODUCTION_IMAGE" pull up 'start Database' 'start Application' nginx \
+  "compose_config $RELEASE_IMAGE" pull up 'start Database' 'start Application' nginx \
   'start Database' 'start Application' final 'admin create')"
 production_installation_complete "$directory"
 [[ "$(fingerprint "$directory")" == "$before" ]]
-[[ "$(production_saved_image "$directory")" == "$PRODUCTION_IMAGE" ]]
+[[ "$(production_saved_image "$directory")" == "$RELEASE_IMAGE" ]]
 # A completed installation is not reinstalled by Resume.
 out="$(resume "$directory")"
 assert_contains "$out" 'already complete. Resume is not available.'
@@ -230,37 +232,42 @@ assert_contains "$out" 'Docker resources of this instance could not be verified.
 [[ ! -s "$ops" && ! -e "$directory/database.ready" ]]
 
 # 3d. A defective saved image whose application was never ready is replaced
-# by the installer's image at Resume. Secrets, configuration and data stay.
+# by the current alpha release at Resume. Secrets, configuration and data stay.
 mkdir "$fixture/r4"; directory="$fixture/r4/fluidweb-prod"; new_instance r4/fluidweb-prod
 installed_files "$directory" "$OLD_IMAGE"
 before="$(fingerprint "$directory")"
 secret_before="$(sha256sum "$directory/secrets/production-database-password")"
 rm -rf "$state"; set_state docker db; set_state fail pull
 [[ "$(production_resume_stage fluidweb-prod "$directory" "$ROOT")" == image ]]
+# The registry cannot be read: stop with the reason, change nothing.
+touch "$fixture/registry-down"
+out="$(resume "$directory")"
+rm -f -- "$fixture/registry-down"
+assert_contains "$out" 'could not be read from ghcr.io/cristake007/fluidweb:alpha'
+[[ "$(production_saved_image "$directory")" == "$OLD_IMAGE" ]]
 out="$(resume "$directory")"
 assert_contains "$out" 'Release image pull failed.'
 [[ ! -e "$directory/production.ready" ]]
-expect_ops $'start Database\ncompose_config '"$PRODUCTION_IMAGE"$'\npull'
-[[ "$(production_saved_image "$directory")" == "$PRODUCTION_IMAGE" ]]
+expect_ops $'start Database\ncompose_config '"$RELEASE_IMAGE"$'\npull'
+[[ "$(production_saved_image "$directory")" == "$RELEASE_IMAGE" ]]
 [[ "$(stat -c %a -- "$directory/production.env")" == 600 ]]
 [[ -z "$(find "$directory" -maxdepth 1 -name '.production.env.*')" ]]
-grep -Fq "Release image replaced: $OLD_IMAGE -> $PRODUCTION_IMAGE" "$directory/production.log"
+grep -Fq "Release image replaced: $OLD_IMAGE -> $RELEASE_IMAGE" "$directory/production.log"
 set_state fail none
 out="$(resume "$directory")"
 assert_contains "$out" 'ALPHA APPLICATION READY'
-[[ "$(head -n 3 "$ops")" == $'start Database\ncompose_config '"$PRODUCTION_IMAGE"$'\npull' ]]
+[[ "$(head -n 3 "$ops")" == $'start Database\ncompose_config '"$RELEASE_IMAGE"$'\npull' ]]
 [[ "$(grep -c 'Release image replaced' "$directory/production.log")" == 1 ]]
 [[ "$(sha256sum "$directory/secrets/production-database-password")" == "$secret_before" ]]
 [[ "$(fingerprint "$directory")" == "$before" ]]
 grep -Fq 'Resuming release image stage' "$directory/production.log"
 # The summary reports the image now saved for this instance.
-current="${PRODUCTION_IMAGE##*sha256:}"; assert_contains "$out" "(sha256:${current:0:12})"
+current="${RELEASE_IMAGE##*sha256:}"; assert_contains "$out" "(sha256:${current:0:12})"
 assert_absent "$out" '(sha256:111111111111)'
-# Once ready, the instance keeps its image even if the installer changes.
+# Once ready, the instance keeps its image even after a newer release.
 newer="ghcr.io/cristake007/fluidweb:v9.9-alpha@sha256:$(printf '9%.0s' {1..64})"
-[[ "$(PRODUCTION_IMAGE="$newer" production_saved_image "$directory")" == "$PRODUCTION_IMAGE" ]]
-if PRODUCTION_IMAGE="$newer" production_resume fluidweb-prod "$directory" "$ROOT" 2>/dev/null; then exit 1; fi
-[[ "$(production_saved_image "$directory")" == "$PRODUCTION_IMAGE" ]]
+if RELEASE_IMAGE="$newer" production_resume fluidweb-prod "$directory" "$ROOT" 2>/dev/null; then exit 1; fi
+[[ "$(production_saved_image "$directory")" == "$RELEASE_IMAGE" ]]
 
 # 3e. Interrupted while writing files: only the 0600 secret copy exists.
 mkdir "$fixture/r5"; directory="$fixture/r5/fluidweb-prod"; new_instance r5/fluidweb-prod
@@ -270,7 +277,7 @@ rm -rf "$state"; set_state docker db
 out="$(resume "$directory")"
 assert_contains "$out" 'ALPHA APPLICATION READY'
 [[ "$(stat -c %a "$directory/secrets/production-database-password")" == 644 ]]
-[[ "$(production_saved_image "$directory")" == "$PRODUCTION_IMAGE" ]]
+[[ "$(production_saved_image "$directory")" == "$RELEASE_IMAGE" ]]
 # A changed secret copy is refused, not overwritten.
 mkdir "$fixture/r6"; directory="$fixture/r6/fluidweb-prod"; new_instance r6/fluidweb-prod
 printf '%s\n' DATABASE_STATE=ready > "$directory/database.ready"

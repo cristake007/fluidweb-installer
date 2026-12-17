@@ -28,6 +28,32 @@ production_compose() {
     *) return 1 ;;
   esac
 }
+# The registry is simulated: the alpha channel carries a version label and
+# digests of several repositories; only this repository's digest is pinned.
+RELEASE_IMAGE='ghcr.io/cristake007/fluidweb:v1.1-alpha@sha256:2222222222222222222222222222222222222222222222222222222222222222'
+CHANNEL_INFO='v1.1-alpha|ghcr.io/other/fluidweb@sha256:3333333333333333333333333333333333333333333333333333333333333333 ghcr.io/cristake007/fluidweb@sha256:2222222222222222222222222222222222222222222222222222222222222222 '
+docker_install_command() {
+  case "$2 $3" in
+    'pull ghcr.io/cristake007/fluidweb:alpha') [[ "${PULL:-ok}" == ok ]] ;;
+    'image inspect') [[ "$*" == *' ghcr.io/cristake007/fluidweb:alpha' ]] && printf '%s\n' "$CHANNEL_INFO" ;;
+    *) return 1 ;;
+  esac
+}
+: > "$fixture/release.log"
+[[ "$(production_release_image "$fixture/release.log")" == "$RELEASE_IMAGE" ]]
+release_refused() { if production_release_image "$fixture/release.log" >/dev/null; then echo "Accepted: $CHANNEL_INFO" >&2; exit 1; fi; }
+( PULL=fail; release_refused )
+( CHANNEL_INFO='|ghcr.io/cristake007/fluidweb@sha256:2222222222222222222222222222222222222222222222222222222222222222'; release_refused )
+( CHANNEL_INFO='latest|ghcr.io/cristake007/fluidweb@sha256:2222222222222222222222222222222222222222222222222222222222222222'; release_refused )
+( CHANNEL_INFO='<no value>|ghcr.io/cristake007/fluidweb@sha256:2222222222222222222222222222222222222222222222222222222222222222'; release_refused )
+( CHANNEL_INFO='v1.1-alpha|ghcr.io/other/fluidweb@sha256:2222222222222222222222222222222222222222222222222222222222222222'; release_refused )
+( CHANNEL_INFO='v1.1-alpha|'; release_refused )
+# An unreadable channel stops a new installation before any file is written.
+mkdir "$fixture/unreadable"
+cp -a -- "$directory" "$fixture/unreadable/$name"
+out="$( (PULL=fail; production_install "$name" "$fixture/unreadable/$name" "$ROOT") 2>&1)" && exit 1
+[[ "$out" == *'could not be read from ghcr.io/cristake007/fluidweb:alpha'* ]]
+[[ ! -e "$fixture/unreadable/$name/production.env" ]]
 production_install "$name" "$directory" "$ROOT"
 nginx_render_production "$name" "$directory" "$ROOT" > "$fixture/production-vhost.conf"
 grep -Fxq "# Managed FluidWeb Production instance: $name" "$fixture/production-vhost.conf"
@@ -44,22 +70,22 @@ docker compose --project-name "$name" --project-directory "$directory" \
 config="$(docker compose --project-name "$name" --project-directory "$directory" \
   --env-file "$directory/.env" --env-file "$directory/production.env" \
   -f "$directory/compose.yaml" -f "$directory/compose.production.yaml" config)"
-[[ "$config" == *'ghcr.io/cristake007/fluidweb:v1.0-alpha@sha256:201f2e4ae185f5b8d774d67c5215485ba0310f789c982ca17a86226a4d732f73'* ]]
+[[ "$config" == *"$RELEASE_IMAGE"* ]]
 [[ "$config" == *'host_ip: 127.0.0.1'* && "$config" == *'target: 9080'* ]]
 printf '%s\n' 'FLUIDWEB_PRODUCTION_PORT=8125' > "$directory/production.env"
 if reinstall_check_runtime "$name" "$directory" "$ROOT" Production; then exit 1; fi
-printf '%s\n' "FLUIDWEB_IMAGE=$PRODUCTION_IMAGE" 'FLUIDWEB_PRODUCTION_PORT=8124' > "$directory/production.env"
+printf '%s\n' "FLUIDWEB_IMAGE=$RELEASE_IMAGE" 'FLUIDWEB_PRODUCTION_PORT=8124' > "$directory/production.env"
 printf '%s\n' changed > "$directory/secrets/production-database-password"
 if reinstall_check_runtime "$name" "$directory" "$ROOT" Production; then exit 1; fi
 docker_install_command() {
-  [[ "$*" == *'--pull never --network host --entrypoint curl'* && "$*" == *"$PRODUCTION_IMAGE"* ]] || return 1
+  [[ "$*" == *'--pull never --network host --entrypoint curl'* && "$*" == *"$RELEASE_IMAGE"* ]] || return 1
   case "$*" in
     *'http://127.0.0.1/api/health/ready') printf '%s' '{"status":"UP"}' ;;
     *'http://127.0.0.1/') printf '%s' '<app-root></app-root>' ;;
     *) return 1 ;;
   esac
 }
-nginx_production_http_check app.example.com / angular "$PRODUCTION_IMAGE"
-nginx_production_http_check app.example.com /api/health/ready api "$PRODUCTION_IMAGE"
-if nginx_production_http_check app.example.com / angular 'ghcr.io/other/fluidweb:v1@sha256:'"${PRODUCTION_IMAGE##*sha256:}"; then exit 1; fi
+nginx_production_http_check app.example.com / angular "$RELEASE_IMAGE"
+nginx_production_http_check app.example.com /api/health/ready api "$RELEASE_IMAGE"
+if nginx_production_http_check app.example.com / angular 'ghcr.io/other/fluidweb:v1@sha256:'"${RELEASE_IMAGE##*sha256:}"; then exit 1; fi
 printf '%s\n' 'Production image tests passed.'
