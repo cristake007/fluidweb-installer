@@ -257,3 +257,145 @@ update_apply() (
   echo 'Application update completed.'
   return 0
 )
+
+# Production update (BOOT-020). The new release is downloaded while the old one
+# still runs. The application is then stopped, a verified safety backup is made,
+# and the new release must pass every check. On failure, the previous release,
+# database and custom files come back automatically and the application is
+# started again; it stays stopped only when that recovery fails too.
+production_release_label() {
+  local image="$1" tag digest
+  production_image_valid "$image" || { printf '%s\n' unknown; return 0; }
+  tag="${image#*/fluidweb:}"; tag="${tag%@*}"
+  digest="${image##*sha256:}"
+  printf '%s (sha256:%s)\n' "$tag" "${digest:0:12}"
+}
+
+production_update_check_health() {
+  local name="$1" directory="$2" ids db app frontend
+  ids="$(lifecycle_verified_ids "$name" "$directory" Production)" || return 1
+  [[ "$ids" != absent ]] || return 1
+  IFS='|' read -r db app frontend <<< "$ids"
+  [[ -n "$db" && -n "$app" ]] || return 1
+  [[ "$(lifecycle_container_state "$db")" == running\|healthy &&
+     "$(lifecycle_container_state "$app")" == running\|healthy ]] || return 1
+  health_database_query "$db" "$directory" &&
+    health_backend_http "$app" ready && health_production_frontend_http "$app" &&
+    health_nginx_vhost "$name" "$directory" &&
+    platform_production_health_check "$name" "$directory" "$SCRIPT_DIR/.."
+}
+
+# Recreate the application container from the image now in production.env.
+# Called with the transaction's local variables.
+production_update_run_app() {
+  production_compose "$name" "$directory" up -d --no-deps --no-build --pull never --force-recreate \
+    --wait --wait-timeout 600 fluidweb >> "$log" 2>&1
+}
+
+production_update_recover() {
+  local ids current_db current_app current_frontend
+  if (( switched == 0 )); then
+    if [[ -n "$resume_backend" ]]; then
+      lifecycle_start_service "$resume_backend" Application 600 || return 1
+      echo 'The release was not changed. The application was started again.' >&2
+    fi
+    return 0
+  fi
+  echo 'Restoring the previous release, database and custom files...' >&2
+  ids="$(lifecycle_verified_ids "$name" "$directory" Production)" || return 1
+  [[ "$ids" != absent ]] || return 1
+  IFS='|' read -r current_db current_app current_frontend <<< "$ids"
+  [[ "$current_db" == "$db" ]] || return 1
+  if [[ -n "$current_app" ]]; then lifecycle_stop_service "$current_app" Application || return 1; fi
+  production_replace_image "$directory" "$old" || return 1
+  printf 'Release image restored: %s\n' "$old" >> "$log" || return 1
+  # The safety backup was made with the application stopped; nobody could
+  # write data after it, so restoring it loses nothing.
+  backup_restore "$name" "$directory" Production "$SCRIPT_DIR/.." "$backup_id" "$backup_id" >> "$log" 2>&1 || return 1
+  production_update_run_app || return 1
+  production_update_check_health "$name" "$directory" || return 1
+  echo 'The previous release and its data were restored. The application is running.' >&2
+}
+
+production_update_finish() {
+  local result="$1" status ids current_db current_app current_frontend
+  (( completed )) && return 0
+  if production_update_recover; then status=FAILED_RECOVERED
+  else
+    status=RECOVERY_REQUIRED
+    if ids="$(lifecycle_verified_ids "$name" "$directory" Production 2>/dev/null)" && [[ "$ids" != absent ]]; then
+      IFS='|' read -r current_db current_app current_frontend <<< "$ids"
+      if [[ -n "$current_app" ]]; then lifecycle_stop_service "$current_app" Application >/dev/null 2>&1 || :; fi
+    fi
+    echo 'Automatic recovery failed. The application was left stopped. Do not retry blindly.' >&2
+  fi
+  update_history_append "$directory" "$status" "$old" "$target" production "$backup_id" || :
+  [[ "$backup_id" == none ]] || printf 'Safety backup: %s\n' "$backup_id" >&2
+  printf 'Log: %s\n' "$log" >&2
+  return "$result"
+}
+
+production_update_apply() (
+  set +x
+  umask 077
+  local name="$1" directory="$2" target="$3" log="$2/production.log"
+  local root old ids='' db='' app='' frontend='' safety='' backup_id=none
+  local resume_backend='' resume_frontend='' switched=0 completed=0 rc lock file
+  root="$(realpath -e -- "$SCRIPT_DIR/..")" || return 1
+  instance_slot_validate Production "$name" "$directory" || return 1
+  [[ -d "$directory" && ! -L "$directory" && -O "$directory" && "$(realpath -e -- "$directory")" == "$directory" ]] || return 1
+  if ! production_installation_complete "$directory"; then
+    echo 'Only a completed installation can be updated. Use Resume installation first.' >&2; return 1
+  fi
+  production_log_ready "$directory" || { echo 'Production log cannot be verified. Nothing was changed.' >&2; return 1; }
+  old="$(production_saved_image "$directory")" || { echo 'Saved release image of this instance is invalid. Nothing was changed.' >&2; return 1; }
+  production_image_valid "$target" || return 1
+  [[ "$target" != "$old" ]] || { echo 'This release is already installed.' >&2; return 1; }
+  command -v flock >/dev/null || { echo 'flock is required for update locking.' >&2; return 1; }
+  file="$directory/update.lock"
+  if [[ -e "$file" || -L "$file" ]]; then
+    [[ -f "$file" && ! -L "$file" && -O "$file" && "$(stat -c '%a:%h' -- "$file")" == 600:1 ]] || return 1
+  fi
+  exec {lock}>>"$file" || return 1
+  flock -n "$lock" || { echo 'Another update is running.' >&2; return 1; }
+  if ! reinstall_check_runtime "$name" "$directory" "$root" Production; then
+    echo 'Instance configuration could not be verified. Nothing was changed.' >&2; return 1
+  fi
+  if ! production_update_check_health "$name" "$directory"; then
+    echo 'The instance must be running and healthy before an update. Nothing was changed.' >&2; return 1
+  fi
+  ids="$(backup_current_ids "$name" "$directory" Production)" || return 1
+  IFS='|' read -r db app frontend <<< "$ids"
+  backup_storage "$name" >/dev/null || { echo 'Backup storage is unavailable. Nothing was changed.' >&2; return 1; }
+  printf '%s\n' "Update $old -> $target: $(date -u +%FT%TZ)" >> "$log" || return 1
+  echo 'Downloading the new release...'
+  if ! docker_install_command "$DOCKER_ACCESS" pull "$target" >> "$log" 2>&1; then
+    echo "New release download failed. Nothing was changed. See $log." >&2; return 1
+  fi
+  update_history_append "$directory" STARTED "$old" "$target" production "$backup_id" || return 1
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  trap 'exit 129' HUP
+  trap 'rc=$?; trap - EXIT; production_update_finish "$rc" || :; exit "$rc"' EXIT
+  echo 'Stopping the application for a consistent safety backup...'
+  backup_quiesce "$app" '' || return 1
+  if ! safety="$(backup_create_bundle "$name" "$directory" Production "$root" "$db" "$ids" pre-update)"; then
+    echo 'Safety backup failed.' >&2; return 1
+  fi
+  backup_id="$(basename -- "$safety")" || return 1
+  update_history_append "$directory" BACKUP_READY "$old" "$target" production "$backup_id" || return 1
+  printf 'Safety backup: %s\n' "$backup_id"
+  switched=1
+  production_replace_image "$directory" "$target" || { echo 'Release image could not be saved.' >&2; return 1; }
+  printf 'Release image replaced: %s -> %s\n' "$old" "$target" >> "$log" || return 1
+  echo 'Starting the new release...'
+  production_update_run_app || { echo "The new release did not become ready. See $log." >&2; return 1; }
+  echo 'Checking database, application and Nginx routing...'
+  production_update_check_health "$name" "$directory" || { echo 'The new release failed its health checks.' >&2; return 1; }
+  completed=1
+  update_history_append "$directory" COMPLETED "$old" "$target" production "$backup_id" || {
+    echo 'Update completed, but history could not be written.' >&2;
+  }
+  echo 'Application update completed.'
+  return 0
+)

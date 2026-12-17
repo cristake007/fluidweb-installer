@@ -2,10 +2,8 @@
 # Update page uses the existing ANSI selector and explicit confirmation.
 instance_update_action() {
   local name="$1" directory="$2" environment="$3" root choice current target='' checked='' scope='' status='Not checked' candidate file confirmation rc
-  if [[ "$environment" != Development ]]; then
-    ui_screen "Manage / $name / Update" ''
-    echo_info 'Production updates require a versioned application image and release.'
-    pause; return 0
+  if [[ "$environment" == Production ]]; then
+    production_update_action "$name" "$directory"; return 0
   fi
   if ! root="$(application_source "$directory")"; then
     ui_screen "Manage / $name / Update" ''
@@ -92,6 +90,71 @@ instance_update_action() {
         # The checkout may have changed even if recovery was incomplete.
         # Exit rather than continuing with a mixture of loaded revisions.
         exit "$rc" ;;
+    esac
+  done
+}
+
+# Production: the current release comes from the GHCR alpha channel.
+production_update_action() {
+  local name="$1" directory="$2" choice current target='' status='Not checked' candidate confirmation rc file
+  while true; do
+    ui_screen "Manage / $name / Update" ''
+    current="$(production_saved_image "$directory" 2>/dev/null)" || current=''
+    [[ -z "$target" || "$target" != "$current" ]] || { target=''; status='Up to date'; }
+    printf '%-21s %s\n' 'Environment:' Production \
+      'Installed release:' "$(production_release_label "$current")" 'Available update:' "$status"
+    if [[ -n "$target" ]]; then
+      printf '%-21s %s\n' 'New release:' "$(production_release_label "$target")"
+    fi
+    printf '\n'
+    menu_select choice check 'check|Check for updates' 'install|Install update' 'history|Update history' 'back|Back' || return 0
+    case "$choice" in
+      back) return 0 ;;
+      check)
+        ui_screen "Manage / $name / Check for updates" ''
+        target=''; status='Check failed'
+        if ! production_installation_complete "$directory"; then
+          echo_error 'Only a completed installation can be updated. Use Resume installation first.'; pause; continue
+        fi
+        if ! select_docker_access; then pause; continue; fi
+        echo_info 'Reading the current release from GHCR...'
+        if production_log_ready "$directory" && candidate="$(production_release_image "$directory/production.log")"; then
+          if [[ "$candidate" == "$current" ]]; then status='Up to date'
+          else target="$candidate"; status='Update available'; fi
+          echo_info "$status"
+        else
+          echo_error "The current release could not be read. See $directory/production.log."
+        fi
+        pause ;;
+      history)
+        ui_screen "Manage / $name / Update history" ''
+        if file="$(update_history_file "$directory")" && [[ -f "$file" ]]; then
+          printf '%s\n\n' 'UTC | Status | Previous release | New release | Scope | Backup'
+          tail -n 20 -- "$file"
+        else echo_info 'No accessible update history.'; fi
+        pause ;;
+      install)
+        ui_screen "Manage / $name / Install update" ''
+        if [[ -z "$target" ]]; then
+          echo_info 'Check for an available update first.'; pause; continue
+        fi
+        printf '%-21s %s\n' 'Installed release:' "$(production_release_label "$current")" \
+          'New release:' "$(production_release_label "$target")"
+        printf '\n'
+        echo_info 'A verified safety backup is made first. The application stops during the update.'
+        echo_info 'The application updates its own database tables at startup.'
+        echo_info 'If the new release fails its checks, the previous release and data are restored automatically.'
+        menu_select confirmation back 'confirm|Install update' 'back|Cancel' || return 0
+        [[ "$confirmation" == confirm ]] || continue
+        if ! backup_select_access "$name"; then pause; continue; fi
+        set +e
+        run_installation_flow production_update_apply "$name" "$directory" "$target"
+        rc=$?
+        set -e
+        target=''; status='Check again'
+        if (( rc == 0 )); then echo_success 'Application update completed.'
+        else echo_error 'Update failed. The messages above show the cause and what was restored.'; fi
+        pause ;;
     esac
   done
 }

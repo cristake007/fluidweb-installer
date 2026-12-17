@@ -19,7 +19,7 @@ The test suite uses real Bash menu functions, input parsing, action IDs, and ter
 | Log viewer | installation/container, recent/live and return |
 | Health | Production incomplete report and refresh |
 | Backup and restore | list, create, verify, canceled destructive confirmation |
-| Update | history, pre-check guard, available changes, cancellation and Production limitation |
+| Update | history, pre-check guard, available changes, cancellation; Production: check, up to date, unfinished installation, install, failure and cancellation |
 | Reset password | confirm, Cancel, missing account with create and Cancel, old image without the command, failure (`scripts/tests/admin.sh`) |
 | Clean reinstall | wrong confirmation blocks mutation |
 | Uninstall | wrong confirmation blocks mutation |

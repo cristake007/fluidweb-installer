@@ -98,8 +98,38 @@ assert_contains "$out" 'Check for a supported available update first.'
 assert_contains "$out" 'Update available'
 assert_contains "$out" CHANGE_FIXTURE
 assert_absent "$out" UPDATE_APPLY_CALLED
-out="$(screen_case 'Update / production unavailable' '' instance_update_action fluidweb-prod "$prod" Production)"
-assert_contains "$out" 'Production updates require a versioned application image'
+# Production update: release from the alpha channel, safety backup, rollback.
+(
+  INSTALLED="ghcr.io/cristake007/fluidweb:v1.1-alpha@sha256:$(printf '1%.0s' {1..64})"
+  RELEASE="ghcr.io/cristake007/fluidweb:v1.2-alpha@sha256:$(printf '2%.0s' {1..64})"
+  COMPLETE=yes
+  production_saved_image() { printf '%s\n' "$INSTALLED"; }
+  production_installation_complete() { [[ "$COMPLETE" == yes ]]; }
+  production_log_ready() { return 0; }
+  production_release_image() { printf '%s\n' "$RELEASE"; }
+  production_update_apply() { printf 'PRODUCTION_UPDATE:%s|%s|%s\n' "$@"; }
+  out="$(screen_case 'Update Production / history / unchecked install / check / cancel' $'history\ninstall\ncheck\ninstall\nback\nback\n' instance_update_action fluidweb-prod "$prod" Production)"
+  assert_contains "$out" 'No accessible update history'
+  assert_contains "$out" 'Check for an available update first.'
+  assert_contains "$out" 'Installed release:    v1.1-alpha (sha256:111111111111)'
+  assert_contains "$out" 'New release:          v1.2-alpha (sha256:222222222222)'
+  assert_contains "$out" 'previous release and data are restored automatically'
+  assert_absent "$out" PRODUCTION_UPDATE:
+  out="$(screen_case 'Update Production / check / install' $'check\ninstall\nconfirm\nback\n' instance_update_action fluidweb-prod "$prod" Production)"
+  assert_contains "$out" "PRODUCTION_UPDATE:fluidweb-prod|$prod|$RELEASE"
+  assert_contains "$out" 'Application update completed.'
+  out="$( (production_update_apply() { return 1; }
+    screen_case 'Update Production / failed' $'check\ninstall\nconfirm\nback\n' instance_update_action fluidweb-prod "$prod" Production) )"
+  assert_contains "$out" 'Update failed. The messages above show the cause and what was restored.'
+  out="$( (RELEASE="$INSTALLED"
+    screen_case 'Update Production / up to date' $'check\ninstall\nback\n' instance_update_action fluidweb-prod "$prod" Production) )"
+  assert_contains "$out" 'Up to date'
+  assert_contains "$out" 'Check for an available update first.'
+  out="$( (COMPLETE=no
+    screen_case 'Update Production / unfinished installation' $'check\nback\n' instance_update_action fluidweb-prod "$prod" Production) )"
+  assert_contains "$out" 'Only a completed installation can be updated.'
+  assert_absent "$out" 'Update available'
+)
 
 out="$(screen_case 'Clean reinstall / wrong confirmation' $'wrong\n' clean_reinstall_action fluidweb-dev "$dev" Development)"
 assert_contains "$out" 'Clean reinstall canceled.'
