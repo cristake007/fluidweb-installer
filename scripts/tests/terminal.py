@@ -14,12 +14,16 @@ ui_begin
 main
 source "$SCRIPT_DIR/menus/installation.sh"
 mkdir "$fixture/bin"
-printf '#!/bin/sh\necho "SUDO_CALL:$*"\n' > "$fixture/bin/sudo"
+# sudo -v records an approval; sudo -n works only while one exists.
+printf '#!/bin/sh\ncase "$1" in\n-v) echo "SUDO_CALL:$*"; : > "$TICKET" ;;\n-n) [ -f "$TICKET" ] || exit 1; echo "SUDO_CALL:$*" ;;\n*) echo "SUDO_CALL:$*" ;;\nesac\n' > "$fixture/bin/sudo"
 chmod +x "$fixture/bin/sudo"
-export PATH="$fixture/bin:$PATH"
-docker_access_probe() { [[ "$1" == sudo ]] || return 2; }
+export PATH="$fixture/bin:$PATH" TICKET="$fixture/sudo-ticket"
+source "$SCRIPT_DIR/lib/docker.sh"
+source "$SCRIPT_DIR/lib/lifecycle.sh"
+docker_access_probe() { [[ "$1" == sudo ]] || return 2; [[ -f "$TICKET" ]]; }
 clean_reinstall_action terminal-dev "$fixture/terminal-dev" Development
 echo "ACCESS:$DOCKER_ACCESS"
+rm -f -- "$TICKET"
 backup_storage() { [[ -f "$fixture/storage" ]]; }
 backup_prepare_storage() { touch "$fixture/storage"; }
 instance_backup_action terminal-dev "$fixture/terminal-dev" Development
@@ -35,6 +39,15 @@ nginx_install() { return 0; }
 platform_production_health_check() { return 0; }
 mktemp() { command mktemp "$fixture/package.XXXXXXXX"; }
 installation_prepare Production terminal-prod "$fixture/terminal-prod" app.example.com 8124
+# Manage asks once; refusing keeps a usable menu with a clear status.
+sudo_keepalive_stop
+rm -f -- "$TICKET"
+lifecycle_verified_ids() { echo absent; }
+manage_docker_approval
+echo "STATUS:$(lifecycle_status terminal-dev "$fixture/terminal-dev" Development)"
+manage_docker_approval
+echo "STATUS:$(lifecycle_status terminal-dev "$fixture/terminal-dev" Development)"
+sudo_keepalive_stop
 ui_end
 '''
 process = subprocess.Popen(
@@ -90,10 +103,15 @@ try:
     expect(b"> Cancel", b"\x1b[A\n")
     expect(b"ALPHA APPLICATION READY")
     expect(b"Press Enter to continue", b"\n")
+    expect(b"Docker on this server requires sudo approval.")
+    expect(b"> Approve sudo", b"\x1b[B\n")
+    expect(b"STATUS:Unknown (sudo approval required for Docker)")
+    expect(b"> Approve sudo", b"\n")
+    expect(b"STATUS:Not provisioned")
     expect(b"\x1b[?1049l")
     assert process.wait(timeout=5) == 0
-    assert transcript.count(b"SUDO_CALL:") == transcript.count(b"SUDO_CALL:-v") == 2 + (os.geteuid() != 0)
-    assert transcript.count(b"Approve sudo") == 2
+    assert transcript.count(b"SUDO_CALL:") == transcript.count(b"SUDO_CALL:-v") == 3 + (os.geteuid() != 0)
+    assert transcript.count(b"Approve sudo for") == 2
     assert b"Prepare backup storage with sudo" not in transcript
     assert b"INSTALL_ARGS:" not in transcript
 finally:

@@ -4,31 +4,35 @@
 
 # Ask only after a real permission failure. Password entry belongs to sudo itself.
 select_docker_access() {
-  local choice rc=0 purpose="${1:-}" message
+  local choice rc=0 purpose="${1:-}" message access
   DOCKER_ACCESS=direct
-  docker_access_probe direct || rc=$?
+  access="$(docker_access_detect)" || rc=$?
   case "$rc" in
-    0|2) ;;
-    3) echo_error 'Docker CLI is missing.'; return 1 ;;
-    *) echo_error 'Local Docker daemon is unavailable; an existing daemon will not be restarted automatically.'; return 1 ;;
+    0|5) ;;
+    *) echo_error "$(docker_access_message "$rc")"; return 1 ;;
   esac
-  if (( rc == 0 )) && { [[ -z "$purpose" ]] || (( EUID == 0 )); }; then return 0; fi
-  if [[ "${2:-}" != approved ]]; then
-    if [[ ! -t 0 || ! -t 1 ]] || ! type -P sudo >/dev/null 2>&1; then
-      echo_error 'This operation requires interactive sudo approval.'
-      return 1
-    fi
-    if (( rc == 2 )); then
-      message='Approve sudo for Docker'
-      [[ -z "$purpose" ]] || message="$message and $purpose"
-    else
-      message="Approve sudo for $purpose"
-    fi
-    printf '%s\n\n' "$message."
-    menu_select choice back 'sudo|Use sudo' 'back|Cancel' || return 1
-    [[ "$choice" == sudo ]] && sudo -v || return 1
+  if (( rc == 0 )); then
+    DOCKER_ACCESS="$access"
+    if [[ "$access" == sudo ]]; then sudo_keepalive_start || :; fi
+    # Host operations need sudo too; an approval still valid is reused.
+    if [[ -z "$purpose" ]] || (( EUID == 0 )) || [[ "${2:-}" == approved ]]; then return 0; fi
+    if sudo -n true >/dev/null 2>&1; then sudo_keepalive_start || :; return 0; fi
   fi
-  if (( rc == 2 )); then
+  if [[ ! -t 0 || ! -t 1 ]] || ! type -P sudo >/dev/null 2>&1; then
+    echo_error 'This operation requires interactive sudo approval.'
+    return 1
+  fi
+  if (( rc == 5 )); then
+    message='Approve sudo for Docker'
+    [[ -z "$purpose" ]] || message="$message and $purpose"
+  else
+    message="Approve sudo for $purpose"
+  fi
+  printf '%s\n\n' "$message."
+  menu_select choice back 'sudo|Use sudo' 'back|Cancel' || return 1
+  [[ "$choice" == sudo ]] && sudo -v || return 1
+  sudo_keepalive_start || :
+  if (( rc == 5 )); then
     docker_access_probe sudo || { echo_error 'Docker is not accessible through sudo.'; return 1; }
     DOCKER_ACCESS=sudo
   fi
@@ -54,6 +58,7 @@ prepare_host_dependencies() {
     if [[ ! -t 0 || ! -t 1 ]] || ! type -P sudo >/dev/null 2>&1 || ! sudo -v; then
       echo_error 'Installing host packages requires approved sudo access.'; return 1
     fi
+    sudo_keepalive_start || :
   fi
   if [[ -n "$approval_result" ]]; then printf -v "$approval_result" '%s' approved; fi
   log="$(umask 077; mktemp /tmp/fluidweb-host-dependencies.XXXXXXXX.log)" || return 1
@@ -342,7 +347,8 @@ run_installation_flow() {
   trap ':' INT
   (
     set -e
-    trap - EXIT
+    # Stops a sudo keepalive started in this flow: on success, error or Ctrl+C.
+    trap 'sudo_keepalive_stop' EXIT
     trap 'exit 130' INT
     "$@"
   )

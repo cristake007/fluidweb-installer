@@ -49,6 +49,9 @@ requirements_find_free_port() {
 instance_public_ipv4() { printf '%s\n' 8.8.8.8; }
 installation_prepare() { printf 'INSTALL_ARGS:%s|%s|%s|%s|%s\n' "$@"; }
 select_docker_access() { return 0; }
+docker_access_detect() { printf '%s\n' direct; }
+sudo_keepalive_start() { return 0; }
+sudo_keepalive_stop() { return 0; }
 requirements_collect_system() { printf 'Operating system\tOK\tFixture Linux\n'; }
 requirements_collect_resources() { printf 'CPU\tOK\tFixture\n'; }
 requirements_default_ports() { printf 'HTTP port 80\tFREE\tFixture\n'; }

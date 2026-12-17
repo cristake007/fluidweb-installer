@@ -48,7 +48,7 @@ case "${1:-}" in
 esac
 (( $# <= 1 )) || { usage >&2; exit 2; }
 
-trap ui_end EXIT
+trap 'sudo_keepalive_stop; ui_end' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 trap 'exit 129' HUP

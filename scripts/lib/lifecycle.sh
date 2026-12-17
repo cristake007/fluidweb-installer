@@ -37,17 +37,14 @@ lifecycle_service_status() {
 }
 
 lifecycle_status() (
-  local name="$1" directory="$2" environment="$3" ids db backend frontend rc=0
-  DOCKER_ACCESS=direct
-  docker_access_probe direct || rc=$?
+  local name="$1" directory="$2" environment="$3" ids db backend frontend access rc=0
+  # Status never prompts; it says why Docker cannot be read.
+  access="$(docker_access_detect)" || rc=$?
   if (( rc != 0 )); then
-    if (( rc == 2 )) && type -P sudo >/dev/null 2>&1 && docker_access_probe sudo; then
-      DOCKER_ACCESS=sudo
-    else
-      printf '%s\n' 'Unknown (Docker access unavailable)'
-      return 0
-    fi
+    printf 'Unknown (%s)\n' "$(docker_access_message "$rc" short)"
+    return 0
   fi
+  DOCKER_ACCESS="$access"
   if ! ids="$(lifecycle_verified_ids "$name" "$directory" "$environment" 2>/dev/null)"; then
     printf '%s\n' 'Unknown (instance resources could not be verified)'
     return 0

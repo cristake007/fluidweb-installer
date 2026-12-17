@@ -309,7 +309,37 @@ manage_instance() {
   done
 }
 
+# Ask for sudo once on entering Manage when Docker needs it. The approval is
+# kept valid until the user leaves Manage. Refusing keeps the menu usable;
+# the status line then says that approval is required.
+manage_docker_approval() {
+  local choice access rc=0
+  access="$(docker_access_detect)" || rc=$?
+  if (( rc == 0 )); then
+    if [[ "$access" == sudo ]]; then sudo_keepalive_start || :; fi
+    return 0
+  fi
+  (( rc == 5 )) && [[ -t 0 && -t 1 ]] || return 0
+  ui_screen 'Manage Installations / Docker access' ''
+  printf '%s\n' "$(docker_access_message 5)" 'Approve once now. The approval stays valid until you leave Manage.'
+  printf '\n'
+  menu_select choice sudo 'sudo|Approve sudo' 'back|Continue without approval' || return 0
+  [[ "$choice" == sudo ]] || return 0
+  if sudo -v; then
+    sudo_keepalive_start || :
+  else
+    echo_error 'sudo approval failed. Actions that need Docker will ask again.'
+    pause
+  fi
+}
+
 manage_installations() {
+  manage_docker_approval
+  manage_installations_menu
+  sudo_keepalive_stop
+}
+
+manage_installations_menu() {
   local choice name mode directory status
   local -a entries
   while true; do
