@@ -14,7 +14,6 @@
   frontend_install() { record frontend "$@"; }
   nginx_install() { record nginx "$@"; }
   platform_health_check() { record health "$@"; }
-  orphan_reset() { record orphan "$@"; }
   backup_restore() { record restore "$@"; }
   backup_delete() { record delete "$@"; }
   backup_create() { record create "$@"; }
@@ -41,8 +40,6 @@
       "uninstall team-dev $dev $ROOT Development team-dev ui_progress_report" uninstall_action team-dev "$dev" Development
     run_case reinstall $'team-dev\n' 'INSTALLATION COMPLETE' 'Fixture failure in reinstall' \
       "reinstall team-dev $dev $ROOT team-dev ui_progress_report" clean_reinstall_action team-dev "$dev" Development
-    run_case orphan $'recover\nteam-dev\n' 'Development slot released' 'Recovery failed' \
-      "orphan team-dev $dev $ROOT verified team-dev" orphan_recovery_action
     run_case restore "restore"$'\n'"$backup_id"$'\n'"$backup_id"$'\nback\n' 'Restore backup: completed.' 'Restore backup failed.' \
       "restore team-dev $dev Development $ROOT $backup_id $backup_id" instance_backup_action team-dev "$dev" Development
     run_case delete "delete"$'\n'"$backup_id"$'\n'"$backup_id"$'\nback\n' 'Delete backup: completed.' 'Delete backup failed.' \

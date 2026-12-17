@@ -66,8 +66,6 @@ uninstall_check_instance() { printf '%s\n' verified; }
 uninstall_instance() { printf 'UNINSTALL_CALLED\n'; }
 application_prepare() { printf 'APPLICATION_PREPARE_CALLED\n'; }
 database_reinstall() { printf 'REINSTALL_CALLED\n'; }
-orphan_preflight() { printf '%s\n' verified; }
-orphan_reset() { printf 'ORPHAN_RESET_CALLED\n'; }
 backup_storage() { printf '%s\n' "$BACKUP_ROOT/$1"; }
 backup_bundle_path() {
   local path="$BACKUP_ROOT/$1/$2"

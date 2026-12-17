@@ -67,7 +67,7 @@ assert_contains "$out" "INSTALL_ARGS:Development|fluidweb-dev|$dev|127.0.0.1|809
 out="$(screen_case 'Manage installations / missing slots' $'back\n' manage_installations)"
 assert_contains "$out" 'Manage Installations'
 assert_contains "$out" 'Runtime directory absent'
-assert_contains "$out" 'Inspect / recover orphan Development'
+assert_absent "$out" 'orphan'
 mkdir "$dev" "$prod"
 printf '%s\n' INSTANCE_NAME=fluidweb-dev COMPOSE_PROJECT_NAME=fluidweb-dev ENVIRONMENT=Development DOMAIN=127.0.0.1 > "$dev/instance.conf"
 printf '%s\n' INSTANCE_NAME=fluidweb-prod COMPOSE_PROJECT_NAME=fluidweb-prod ENVIRONMENT=Production DOMAIN=app.example.com > "$prod/instance.conf"
@@ -237,9 +237,6 @@ mkdir "$dev/source"
 out="$(screen_case 'Uninstall / source code warning' $'\n' uninstall_action fluidweb-dev "$dev" Development)"
 assert_contains "$out" 'Application source code, with any changes made on this server'
 rmdir "$dev/source"
-out="$(screen_case 'Orphan recovery / cancel' $'back\n' orphan_recovery_action)"
-assert_contains "$out" 'Release orphan Development slot'
-assert_absent "$out" ORPHAN_RESET_CALLED
 
 out="$(screen_case 'System requirements / refresh' $'check\nback\n' show_requirements)"
 for label in 'System Requirements' 'Operating system' CPU 'HTTP port 80' 'Docker CLI' 'Refresh checks'; do assert_contains "$out" "$label"; done

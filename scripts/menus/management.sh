@@ -2,35 +2,6 @@
 # Instance selection, management actions and clean reinstall confirmation.
 # Sourced by admin_menu.sh; do not execute directly.
 
-orphan_recovery_action() {
-  local name directory root ids confirmation='' choice output
-  directory="$(instance_slot_path Development)" || return 0
-  name="${directory##*/}"
-  root="$(realpath -e -- "$SCRIPT_DIR/..")" || return 0
-  ui_screen "Manage / $name / Orphan recovery" ''
-  echo_info 'This operation is only for a Development slot whose instance metadata is missing.'
-  if ! select_docker_access 'runtime cleanup, Nginx and backup storage'; then pause; return 0; fi
-  if ! ids="$(orphan_preflight "$name" "$directory" "$root" 2>&1)"; then
-    echo_error "$ids"; pause; return 0
-  fi
-  printf '%-22s %s\n' 'Instance:' "$name" 'Runtime directory:' "$directory" 'Database:' 'Verified healthy PostgreSQL'
-  printf '\n%s\n' 'The installer will export and verify a database-only archive before removing verified containers, volume, network and managed Nginx configuration.'
-  printf '%s\n' 'Residual runtime files are quarantined. Installer checkout and other projects are preserved.'
-  echo_error 'The old database volume will be deleted after archive verification. The archive is not a complete Restore bundle; lost configuration and secrets cannot be reconstructed.'
-  menu_select choice back 'recover|Release orphan Development slot' 'back|Cancel' || return 0
-  [[ "$choice" == recover ]] || return 0
-  ui_field confirmation "Type $name to confirm removal of the old Development database" '' || return 0
-  [[ "$confirmation" == "$name" ]] || { echo_info 'Recovery canceled.'; pause; return 0; }
-  if ! backup_menu_storage "$name"; then pause; return 0; fi
-  ui_screen "Manage / $name / Orphan recovery" ''
-  if orphan_reset "$name" "$directory" "$root" "$ids" "$confirmation"; then
-    echo_success 'Development slot released. Return to New installation.'
-  else
-    echo_error 'Recovery failed or was interrupted. Existing archive and remaining resources were preserved where possible.'
-  fi
-  pause
-}
-
 clean_reinstall_action() {
   local name="$1" directory="$2" environment="$3" confirmation='' error state root
   root="$(realpath -e -- "$SCRIPT_DIR/..")" || return 0
@@ -358,7 +329,6 @@ manage_installations_menu() {
       name="${directory##*/}"
       if [[ ! -e "$directory" && ! -L "$directory" ]]; then
         status='Runtime directory absent'
-        if [[ "$mode" == Development ]]; then entries+=('recover-dev|Inspect / recover orphan Development'); fi
       elif [[ -d "$directory" && ! -L "$directory" && -O "$directory" &&
               "$(realpath -e -- "$directory")" == "$directory" &&
               "$(instance_conf_value "$directory/instance.conf" INSTANCE_NAME 2>/dev/null)" == "$name" &&
@@ -368,7 +338,6 @@ manage_installations_menu() {
         entries+=("$mode|$mode ($name)")
       else
         status='Unavailable / unrecognized configuration'
-        if [[ "$mode" == Development ]]; then entries+=('recover-dev|Inspect / recover orphan Development'); fi
       fi
       printf '%-18s %s\n' "$mode:" "$status"
     done
@@ -376,7 +345,6 @@ manage_installations_menu() {
     entries+=('back|Back')
     menu_select choice back "${entries[@]}" || return 0
     [[ "$choice" != back ]] || return 0
-    if [[ "$choice" == recover-dev ]]; then orphan_recovery_action; continue; fi
     mode="$choice"
     directory="$(instance_slot_path "$mode")" || { echo_error 'Runtime slot registry is invalid.'; pause; return 0; }
     name="${directory##*/}"

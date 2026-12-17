@@ -23,7 +23,6 @@ The test suite uses real Bash menu functions, input parsing, action IDs, and ter
 | Reset password | confirm, Cancel, missing account with create and Cancel, old image without the command, failure (`scripts/tests/admin.sh`) |
 | Clean reinstall | wrong confirmation blocks mutation |
 | Uninstall | wrong confirmation blocks mutation |
-| Orphan recovery | cancellation blocks mutation |
 | Requirements | sections and refresh |
 | ANSI primitives | arrow/ESC decoder, selection, boundaries, redraw and progress transitions |
 
