@@ -251,12 +251,24 @@ backup_verify() {
   }
 }
 
-# Restore brings back data and, in Production, the release it was made with. The
-# instance keeps its own address, ports and passwords: the dump contains none of
-# them, so a backup also fits a reinstalled instance.
-# Sets backup_restore's installed and release; both stay empty in Development.
+# Succeeds when release image $1 is newer than $2. Fails with 2 if the versions
+# cannot be compared.
+backup_release_newer() {
+  local pattern='^ghcr\.io/cristake007/fluidweb:v([0-9]+)\.([0-9]+)-alpha@' major minor
+  [[ "$1" != "$2" ]] || return 1
+  [[ "$1" =~ $pattern ]] || return 2
+  major="${BASH_REMATCH[1]}"; minor="${BASH_REMATCH[2]}"
+  [[ "$2" =~ $pattern ]] || return 2
+  (( 10#$major > 10#${BASH_REMATCH[1]} ||
+     ( 10#$major == 10#${BASH_REMATCH[1]} && 10#$minor > 10#${BASH_REMATCH[2]} ) ))
+}
+
+# Restore brings back data only. The instance keeps its release, address, ports
+# and passwords; the dump contains none of them, so a backup also fits a
+# reinstalled instance. Data moves only forward: the application updates the
+# tables of an older release at startup, but cannot read those of a newer one.
 backup_restore_compatible() {
-  local directory="$1" path="$2" db="$3" environment="$4"
+  local directory="$1" path="$2" db="$3" environment="$4" installed release rc=0
   if [[ "$(backup_image_id "$db")" != "$(instance_conf_value "$path/manifest.conf" DATABASE_IMAGE)" ]]; then
     echo 'This backup was made with another PostgreSQL image. Restore refused.' >&2; return 1
   fi
@@ -268,22 +280,13 @@ backup_restore_compatible() {
   production_image_valid "$release" || {
     echo 'This backup does not name a valid application version. Restore refused.' >&2; return 1;
   }
-}
-
-# Start the application on the restored data, with the release of the backup.
-# The container is recreated only for another release. A stopped application is
-# started for the check and then stopped again.
-backup_restore_start() {
-  local image="$1" ids _db app _frontend
-  # A bare return in an EXIT trap reports the status from before the trap.
-  if [[ "$release" == "$installed" ]]; then backup_resume; return "$?"; fi
-  production_replace_image "$directory" "$image" || return 1
-  production_update_run_app || { echo "The application did not become ready. See $log." >&2; return 1; }
-  if [[ -z "$resume_backend" ]]; then
-    ids="$(lifecycle_verified_ids "$name" "$directory" Production)" || return 1
-    IFS='|' read -r _db app _frontend <<< "$ids"
-    lifecycle_stop_service "$app" Application || return 1
-  fi
+  backup_release_newer "$release" "$installed" || rc=$?
+  case "$rc" in
+    1) return 0 ;;
+    0) echo 'This backup was made with a newer application version. Install the update first, then restore it.' >&2 ;;
+    *) echo 'The version of this backup cannot be compared with the installed one. Restore refused.' >&2 ;;
+  esac
+  return 1
 }
 
 backup_psql_admin() {
@@ -294,14 +297,9 @@ backup_psql_admin() {
 # The previous database and custom files are set aside until the restored ones
 # are verified. Put them back after a failure. Uses backup_restore's variables.
 backup_restore_revert() {
-  local id state ids _db app="$resume_backend" _frontend
-  # The container was recreated if the backup has another release.
-  if [[ "$release" != "$installed" ]]; then
-    ids="$(lifecycle_verified_ids "$name" "$directory" Production)" || return 1
-    IFS='|' read -r _db app _frontend <<< "$ids"
-  fi
+  local id state
   # An open connection would block the rename.
-  for id in "$resume_frontend" "$app"; do
+  for id in "$resume_frontend" "$resume_backend"; do
     [[ -n "$id" ]] || continue
     state="$(lifecycle_container_state "$id")" || return 1
     case "$state" in
@@ -338,7 +336,7 @@ backup_restore_finish() {
     return 0
   elif (( swapped )) && backup_restore_revert; then
     echo 'Restore did not complete. The previous data was put back.' >&2
-    backup_restore_start "$installed" || rc=1
+    backup_resume || rc=1
   else
     echo 'Database switch incomplete or unconfirmed. Application remains stopped. Nothing was deleted.' >&2
     echo "Previous database name: $olddb. Staging database name: $tempdb. Recovery directory: $stage" >&2
@@ -356,7 +354,6 @@ backup_restore() (
   local name="$1" directory="$2" environment="$3" root="$4" id="$5" confirmation="$6"
   local path ids db backend frontend stage='' tempdb='' olddb='' suffix
   local resume_backend='' resume_frontend='' rc swapped=0 completed=0 temp_created=0 switching=0
-  local installed='' release='' log="$2/production.log"
   [[ "$confirmation" == "$id" ]] || return 1
   path="$(backup_bundle_path "$name" "$id")" || return 1
   backup_verify_files "$name" "$environment" "$path" || return 1
@@ -365,14 +362,6 @@ backup_restore() (
   backup_verify_dump "$db" "$path/database.dump" || return 1
   backup_restore_compatible "$directory" "$path" "$db" "$environment" || return 1
   backup_custom_ready "$directory" "$ids" || return 1
-  if [[ "$release" != "$installed" ]]; then
-    [[ -n "$backend" ]] || { echo 'The application is not installed. Restore refused.' >&2; return 1; }
-    production_log_ready "$directory" || return 1
-    printf 'Downloading application version %s...\n' "$(production_release_label "$release")"
-    docker_install_command "$DOCKER_ACCESS" pull "$release" >> "$log" 2>&1 || {
-      echo "The application version of this backup could not be downloaded. Nothing was changed. See $log." >&2; return 1;
-    }
-  fi
   trap 'rc=$?; trap - EXIT; backup_restore_finish; exit "$rc"' EXIT
   backup_quiesce "$backend" "$frontend" || return 1
   stage="$(mktemp -d "$directory/.restore.XXXXXXXX")" || return 1
@@ -407,14 +396,10 @@ SQL
     echo 'Restored database connection could not be verified.' >&2; return 1
   fi
   # The previous data is removed only after the application runs on the restored data.
-  if ! backup_restore_start "$release"; then
+  if ! backup_resume; then
     echo 'The application did not start with the restored data.' >&2; return 1
   fi
   completed=1
-  if [[ "$release" != "$installed" ]]; then
-    printf 'Application version: %s\n' "$(production_release_label "$release")"
-    update_history_append "$directory" RESTORED "$installed" "$release" production "$id" || :
-  fi
   docker_install_command "$DOCKER_ACCESS" exec --user postgres "$db" dropdb "$olddb" ||
     echo "The previous database could not be removed: $olddb" >&2
   rm -rf --one-file-system -- "$stage" ||

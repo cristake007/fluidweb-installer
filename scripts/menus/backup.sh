@@ -97,10 +97,8 @@ backup_restore_notice() {
     release="$(instance_conf_value "$path/manifest.conf" APPLICATION_RELEASE 2>/dev/null)" || release=''
     printf '\n%-21s %s\n' 'Installed version:' "$(production_release_label "$installed")"
     printf '%-21s %s\n\n' 'Version in backup:' "$(production_release_label "$release")"
-    if [[ "$installed" != "$release" ]]; then echo_info 'The application returns to the version in the backup.'; fi
-  else
-    echo_info 'The application source code is not changed.'
   fi
+  echo_info 'The installed application version is not changed.'
   echo_error 'Everything entered after this backup will be lost. Passwords return to those in the backup.'
   printf '%s\n' 'To keep the current data too, cancel and use Create backup first.'
 }
