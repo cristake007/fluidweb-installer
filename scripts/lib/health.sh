@@ -43,7 +43,9 @@ health_nginx_vhost() {
      -f "$directory/nginx.conf" && ! -L "$directory/nginx.conf" && -O "$directory/nginx.conf" ]] || return 1
   environment="$(instance_conf_value "$directory/instance.conf" ENVIRONMENT)" || return 1
   [[ "$(head -n 1 -- "$file")" == "# Managed FluidWeb $environment instance: $name" ]] || return 1
-  cmp -s -- "$file" "$directory/nginx.conf"
+  # During a Production update the installed vhost is the maintenance copy.
+  if [[ -n "${nginx_check_token:-}" ]]; then cmp -s -- "$file" "$directory/nginx-maintenance.conf"
+  else cmp -s -- "$file" "$directory/nginx.conf"; fi
 }
 
 health_nginx_http() {

@@ -35,6 +35,41 @@ nginx_render_production() {
       -e "s|__FRONTEND_PORT__|$port|g" "$root/scripts/templates/nginx/fluidweb-production.conf.template"
 }
 
+# The instance's saved vhost, with every request answered 503 unless it carries
+# the update token. Users cannot write data while an update is verified.
+nginx_render_maintenance() {
+  local directory="$1" token="$2" rendered
+  [[ "$token" =~ ^[0-9a-f]{32}$ ]] || return 1
+  [[ -f "$directory/nginx.conf" && ! -L "$directory/nginx.conf" && -O "$directory/nginx.conf" ]] || return 1
+  rendered="$(awk -v token="$token" '
+    { print }
+    /^    location \/ \{$/ && !done { print "        if ($http_x_fluidweb_update_check != \"" token "\") { return 503; }"; done = 1 }
+  ' "$directory/nginx.conf")" || return 1
+  [[ "$(grep -c 'http_x_fluidweb_update_check' <<< "$rendered")" == 1 ]] || return 1
+  printf '%s\n' "$rendered"
+}
+
+# Replace the installed vhost of this instance, which must equal $3, with $4.
+# nginx -t runs before the reload; on failure the previous file comes back.
+nginx_switch_vhost() (
+  local name="$1" directory="$2" expected="$3" candidate="$4" binary file="/etc/nginx/conf.d/fluidweb-$1.conf" log="$2/nginx.log"
+  [[ "$name" =~ ^[a-z][a-z0-9_-]{1,62}$ ]] || return 1
+  [[ ! -L "$log" && ( ! -e "$log" || ( -f "$log" && -O "$log" ) ) ]] || return 1
+  [[ -f "$expected" && ! -L "$expected" && -O "$expected" && -f "$candidate" && ! -L "$candidate" && -O "$candidate" ]] || return 1
+  binary="$(host_dependencies_nginx)" || return 1
+  [[ -f "$file" && ! -L "$file" && "$(stat -c %u -- "$file")" == 0 ]] && cmp -s -- "$file" "$expected" || {
+    echo "Installed Nginx vhost is not the expected one: $file" >&2; return 1;
+  }
+  if host_dependencies_root install -m 0644 -- "$candidate" "$file" >> "$log" 2>&1 &&
+     host_dependencies_root "$binary" -t >> "$log" 2>&1 && nginx_reload >> "$log" 2>&1; then
+    return 0
+  fi
+  host_dependencies_root install -m 0644 -- "$expected" "$file" >> "$log" 2>&1 || :
+  host_dependencies_root "$binary" -t >> "$log" 2>&1 && nginx_reload >> "$log" 2>&1 || :
+  echo "Nginx validation or reload failed. See $log." >&2
+  return 1
+)
+
 nginx_reload() {
   if host_dependencies_root /usr/bin/systemctl is-active --quiet nginx; then
     host_dependencies_root /usr/bin/systemctl reload nginx
@@ -151,9 +186,12 @@ nginx_production_http_check() {
   valid_domain "$domain" || return 1
   production_image_valid "$image" || return 1
   case "$path:$kind" in /:angular|/api/health/ready:api) ;; *) return 1 ;; esac
+  local -a token=()
+  # Set by a Production update while Nginx refuses users.
+  if [[ -n "${nginx_check_token:-}" ]]; then token=(-H "X-FluidWeb-Update-Check: $nginx_check_token"); fi
   response="$(docker_install_command "$DOCKER_ACCESS" run --rm --pull never --network host \
     --entrypoint curl "$image" --noproxy '*' -fsS --max-time 10 \
-    -H "Host: $domain" "http://127.0.0.1$path" 2>/dev/null)" || return 1
+    -H "Host: $domain" "${token[@]}" "http://127.0.0.1$path" 2>/dev/null)" || return 1
   if [[ "$kind" == angular ]]; then [[ "$response" == *'<app-root'* ]];
   else [[ "$response" == '{"status":"UP"}' ]]; fi
 }

@@ -41,7 +41,7 @@ new_instance() {
   cp -- "$ROOT/scripts/templates/compose/production.yaml" "$directory/compose.production.yaml"
   printf 'FLUIDWEB_IMAGE=%s\nFLUIDWEB_PRODUCTION_PORT=8124\n' "$OLD_IMAGE" > "$directory/production.env"
   printf '%s\n' PRODUCTION_STATE=ready > "$directory/production.ready"
-  printf '%s\n' 'server {}' > "$directory/nginx.conf"
+  nginx_render_production fluidweb-prod "$directory" "$ROOT" > "$directory/nginx.conf"
   printf '%s\n' INSTALLATION_STATE=complete > "$directory/installation.ready"
   cp -- "$directory/production.env" "$fixture/$1.env"
   rm -rf -- "$statedir" "$ops" "$backups"
@@ -63,7 +63,23 @@ health_database_query() { return 0; }
 health_backend_http() { release_ok; }
 health_production_frontend_http() { release_ok; }
 health_nginx_vhost() { return 0; }
-platform_production_health_check() { release_ok; }
+# Before the update the vhost is open; during it, routing checks pass only
+# while Nginx refuses users and the check sends the token.
+platform_production_health_check() {
+  if [[ -z "${nginx_check_token:-}" ]]; then [[ "$(setting nginx)" != closed ]] && release_ok; return; fi
+  [[ "$nginx_check_token" =~ ^[0-9a-f]{32}$ && "$(setting nginx)" == closed ]] &&
+    grep -Fq "\"$nginx_check_token\") { return 503; }" "$directory/nginx-maintenance.conf" && release_ok
+}
+nginx_switch_vhost() {
+  [[ "$1" == fluidweb-prod && "$2" == "$directory" ]] || return 1
+  case "${3##*/} ${4##*/}" in
+    'nginx.conf nginx-maintenance.conf')
+      record 'nginx closed'; [[ "$(setting fail)" != nginx_close ]] || return 1; set_state nginx closed ;;
+    'nginx-maintenance.conf nginx.conf')
+      record 'nginx open'; [[ "$(setting fail)" != nginx_open ]] || return 1; set_state nginx open ;;
+    *) return 1 ;;
+  esac
+}
 docker_install_command() {
   case "$2" in
     pull) record "pull $3"; [[ "$(setting fail)" != pull ]] ;;
@@ -105,7 +121,8 @@ new_instance ok
 out="$(update "$NEW_IMAGE")"
 assert_contains "$out" 'Safety backup: 20261217T120000Z-abcdefgh'
 assert_contains "$out" 'Application update completed.'
-expect_ops "$(printf '%s\n' "pull $NEW_IMAGE" 'stop Application' backup "up $NEW_IMAGE")"
+expect_ops "$(printf '%s\n' "pull $NEW_IMAGE" 'nginx closed' 'stop Application' backup "up $NEW_IMAGE" 'nginx open')"
+[[ "$(setting nginx)" == open && ! -e "$directory/nginx-maintenance.conf" ]]
 [[ "$(saved)" == "$NEW_IMAGE" && "$(setting app)" == 'running|healthy' ]]
 [[ "$(history_statuses)" == 'STARTED BACKUP_READY COMPLETED' ]]
 [[ "$(stat -c %a -- "$directory/production.env")" == 600 ]]
@@ -124,8 +141,9 @@ assert_contains "$out" 'The new release failed its health checks.'
 assert_contains "$out" 'The previous release and its data were restored. The application is running.'
 assert_contains "$out" 'Safety backup: 20261217T120000Z-abcdefgh'
 assert_contains "$out" "Log: $directory/production.log"
-expect_ops "$(printf '%s\n' "pull $NEW_IMAGE" 'stop Application' backup "up $NEW_IMAGE" \
-  'stop Application' 'restore 20261217T120000Z-abcdefgh' "up $OLD_IMAGE")"
+expect_ops "$(printf '%s\n' "pull $NEW_IMAGE" 'nginx closed' 'stop Application' backup "up $NEW_IMAGE" \
+  'stop Application' 'restore 20261217T120000Z-abcdefgh' "up $OLD_IMAGE" 'nginx open')"
+[[ "$(setting nginx)" == open ]]
 [[ "$(saved)" == "$OLD_IMAGE" && "$(setting app)" == 'running|healthy' ]]
 cmp -s -- "$directory/production.env" "$fixture/checks.env"
 [[ "$(history_statuses)" == 'STARTED BACKUP_READY FAILED_RECOVERED' ]]
@@ -149,6 +167,7 @@ assert_contains "$out" 'Automatic recovery failed. The application was left stop
 assert_contains "$out" 'Safety backup: 20261217T120000Z-abcdefgh'
 assert_absent "$out" 'The application is running.'
 [[ "$(setting app)" == 'exited|none' && -d "$backups/20261217T120000Z-abcdefgh" ]]
+[[ "$(setting nginx)" == open ]]
 [[ "$(history_statuses)" == 'STARTED BACKUP_READY RECOVERY_REQUIRED' ]]
 
 # 5. The safety backup fails: the release is not changed, the old one restarts.
@@ -157,7 +176,7 @@ set_state fail backup
 out="$(update "$NEW_IMAGE")" && exit 1
 assert_contains "$out" 'Safety backup failed.'
 assert_contains "$out" 'The release was not changed. The application was started again.'
-expect_ops "$(printf '%s\n' "pull $NEW_IMAGE" 'stop Application' backup 'start Application')"
+expect_ops "$(printf '%s\n' "pull $NEW_IMAGE" 'nginx closed' 'stop Application' backup 'start Application' 'nginx open')"
 [[ "$(saved)" == "$OLD_IMAGE" && "$(setting app)" == 'running|healthy' ]]
 [[ "$(history_statuses)" == 'STARTED FAILED_RECOVERED' ]]
 
@@ -168,6 +187,20 @@ out="$(update "$NEW_IMAGE")" && exit 1
 assert_contains "$out" 'New release download failed. Nothing was changed.'
 expect_ops "pull $NEW_IMAGE"
 [[ "$(saved)" == "$OLD_IMAGE" && ! -e "$directory/update-history.tsv" ]]
+
+# 6b. Nginx cannot close access: the application is never stopped.
+new_instance close
+set_state fail nginx_close
+out="$(update "$NEW_IMAGE")" && exit 1
+expect_ops "$(printf '%s\n' "pull $NEW_IMAGE" 'nginx closed')"
+[[ "$(saved)" == "$OLD_IMAGE" && "$(setting app)" == 'running|healthy' ]]
+# 6c. Nginx cannot reopen access after a good update: no rollback, clear cause.
+new_instance reopen
+set_state fail nginx_open
+out="$(update "$NEW_IMAGE")" && exit 1
+assert_contains "$out" 'Nginx still refuses the users of this instance.'
+assert_absent "$out" 'Restoring the previous release'
+[[ "$(saved)" == "$NEW_IMAGE" && "$(history_statuses)" == 'STARTED BACKUP_READY COMPLETED' ]]
 
 # 7. Refusals before any change.
 new_instance unhealthy
@@ -193,7 +226,17 @@ assert_contains "$out" 'Another update is running.'
 [[ ! -s "$ops" ]]
 exec {held}>&-
 
-# 8. Labels shown on the Update screen.
+# 8. The maintenance vhost is the saved vhost plus one token check.
+new_instance render
+token="$(printf 'a%.0s' {1..32})"
+nginx_render_maintenance "$directory" "$token" > "$fixture/maintenance.conf"
+[[ "$( (diff "$directory/nginx.conf" "$fixture/maintenance.conf" || :) | grep -c "^>")" == 1 ]]
+grep -A1 -Fx '    location / {' "$fixture/maintenance.conf" | grep -Fqx "        if (\$http_x_fluidweb_update_check != \"$token\") { return 503; }"
+if nginx_render_maintenance "$directory" 'bad token' >/dev/null; then exit 1; fi
+printf '%s\n' 'server {}' > "$directory/nginx.conf"
+if nginx_render_maintenance "$directory" "$token" >/dev/null; then exit 1; fi
+
+# 9. Labels shown on the Update screen.
 [[ "$(production_release_label "$NEW_IMAGE")" == 'v1.2-alpha (sha256:222222222222)' ]]
 [[ "$(production_release_label '')" == unknown ]]
 printf '%s\n' 'Production update tests passed.'

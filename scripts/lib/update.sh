@@ -260,7 +260,7 @@ update_apply() (
 
 # Production update (BOOT-020). The new release is downloaded while the old one
 # still runs. The application is then stopped, a verified safety backup is made,
-# and the new release must pass every check. On failure, the previous release,
+# and the new release must pass every check while Nginx refuses users. On failure, the previous release,
 # database and custom files come back automatically and the application is
 # started again; it stays stopped only when that recovery fails too.
 production_release_label() {
@@ -283,6 +283,19 @@ production_update_check_health() {
     health_backend_http "$app" ready && health_production_frontend_http "$app" &&
     health_nginx_vhost "$name" "$directory" &&
     platform_production_health_check "$name" "$directory" "$SCRIPT_DIR/.."
+}
+
+# Reopen user access: the normal vhost replaces the maintenance copy.
+production_update_open_access() {
+  (( maintenance )) || return 0
+  if nginx_switch_vhost "$name" "$directory" "$directory/nginx-maintenance.conf" "$directory/nginx.conf"; then
+    maintenance=0; nginx_check_token=''
+    rm -f -- "$directory/nginx-maintenance.conf" || :
+    echo 'User access reopened in Nginx.' >&2
+    return 0
+  fi
+  echo "Nginx still refuses the users of this instance. See $directory/nginx.log." >&2
+  return 1
 }
 
 # Recreate the application container from the image now in production.env.
@@ -320,7 +333,9 @@ production_update_recover() {
 production_update_finish() {
   local result="$1" status ids current_db current_app current_frontend
   (( completed )) && return 0
-  if production_update_recover; then status=FAILED_RECOVERED
+  if production_update_recover; then
+    status=FAILED_RECOVERED
+    production_update_open_access || :
   else
     status=RECOVERY_REQUIRED
     if ids="$(lifecycle_verified_ids "$name" "$directory" Production 2>/dev/null)" && [[ "$ids" != absent ]]; then
@@ -328,6 +343,7 @@ production_update_finish() {
       if [[ -n "$current_app" ]]; then lifecycle_stop_service "$current_app" Application >/dev/null 2>&1 || :; fi
     fi
     echo 'Automatic recovery failed. The application was left stopped. Do not retry blindly.' >&2
+    production_update_open_access || :
   fi
   update_history_append "$directory" "$status" "$old" "$target" production "$backup_id" || :
   [[ "$backup_id" == none ]] || printf 'Safety backup: %s\n' "$backup_id" >&2
@@ -341,6 +357,7 @@ production_update_apply() (
   local name="$1" directory="$2" target="$3" log="$2/production.log"
   local root old ids='' db='' app='' frontend='' safety='' backup_id=none
   local resume_backend='' resume_frontend='' switched=0 completed=0 rc lock file
+  local maintenance=0 nginx_check_token='' token candidate
   root="$(realpath -e -- "$SCRIPT_DIR/..")" || return 1
   instance_slot_validate Production "$name" "$directory" || return 1
   [[ -d "$directory" && ! -L "$directory" && -O "$directory" && "$(realpath -e -- "$directory")" == "$directory" ]] || return 1
@@ -367,6 +384,12 @@ production_update_apply() (
   ids="$(backup_current_ids "$name" "$directory" Production)" || return 1
   IFS='|' read -r db app frontend <<< "$ids"
   backup_storage "$name" >/dev/null || { echo 'Backup storage is unavailable. Nothing was changed.' >&2; return 1; }
+  token="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')" || return 1
+  candidate="$(mktemp -- "$directory/.nginx-maintenance.XXXXXXXX")" || return 1
+  if ! nginx_render_maintenance "$directory" "$token" > "$candidate" ||
+     ! mv -fT -- "$candidate" "$directory/nginx-maintenance.conf"; then
+    rm -f -- "$candidate"; echo 'Nginx maintenance configuration could not be prepared. Nothing was changed.' >&2; return 1
+  fi
   printf '%s\n' "Update $old -> $target: $(date -u +%FT%TZ)" >> "$log" || return 1
   echo 'Downloading the new release...'
   if ! docker_install_command "$DOCKER_ACCESS" pull "$target" >> "$log" 2>&1; then
@@ -377,6 +400,11 @@ production_update_apply() (
   trap 'exit 143' TERM
   trap 'exit 129' HUP
   trap 'rc=$?; trap - EXIT; production_update_finish "$rc" || :; exit "$rc"' EXIT
+  # From here until the checks pass, Nginx answers users with 503, so nobody
+  # writes data that an automatic rollback would lose.
+  echo 'Closing user access in Nginx...'
+  nginx_switch_vhost "$name" "$directory" "$directory/nginx.conf" "$directory/nginx-maintenance.conf" || return 1
+  maintenance=1; nginx_check_token="$token"
   echo 'Stopping the application for a consistent safety backup...'
   backup_quiesce "$app" '' || return 1
   if ! safety="$(backup_create_bundle "$name" "$directory" Production "$root" "$db" "$ids" pre-update)"; then
@@ -396,6 +424,7 @@ production_update_apply() (
   update_history_append "$directory" COMPLETED "$old" "$target" production "$backup_id" || {
     echo 'Update completed, but history could not be written.' >&2;
   }
+  production_update_open_access || return 1
   echo 'Application update completed.'
   return 0
 )

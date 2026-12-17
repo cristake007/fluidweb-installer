@@ -87,5 +87,14 @@ docker_install_command() {
 }
 nginx_production_http_check app.example.com / angular "$RELEASE_IMAGE"
 nginx_production_http_check app.example.com /api/health/ready api "$RELEASE_IMAGE"
+# During a Production update the check carries the maintenance token.
+(
+  nginx_check_token="$(printf 'f%.0s' {1..32})"
+  docker_install_command() {
+    [[ "$*" == *"-H X-FluidWeb-Update-Check: $nginx_check_token http://127.0.0.1/"* ]] || return 1
+    printf '%s' '<app-root></app-root>'
+  }
+  nginx_production_http_check app.example.com / angular "$RELEASE_IMAGE"
+)
 if nginx_production_http_check app.example.com / angular 'ghcr.io/other/fluidweb:v1@sha256:'"${RELEASE_IMAGE##*sha256:}"; then exit 1; fi
 printf '%s\n' 'Production image tests passed.'

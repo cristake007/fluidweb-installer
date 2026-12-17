@@ -96,7 +96,7 @@ instance_update_action() {
 
 # Production: the current release comes from the GHCR alpha channel.
 production_update_action() {
-  local name="$1" directory="$2" choice current target='' status='Not checked' candidate confirmation rc file
+  local name="$1" directory="$2" choice current target='' status='Not checked' candidate confirmation rc file purpose
   while true; do
     ui_screen "Manage / $name / Update" ''
     current="$(production_saved_image "$directory" 2>/dev/null)" || current=''
@@ -143,10 +143,14 @@ production_update_action() {
         printf '\n'
         echo_info 'A verified safety backup is made first. The application stops during the update.'
         echo_info 'The application updates its own database tables at startup.'
+        echo_info 'Users get a maintenance response until the new release passes its checks.'
         echo_info 'If the new release fails its checks, the previous release and data are restored automatically.'
         menu_select confirmation back 'confirm|Install update' 'back|Cancel' || return 0
         [[ "$confirmation" == confirm ]] || continue
-        if ! backup_select_access "$name"; then pause; continue; fi
+        # Nginx and, on first use, backup storage need sudo; Docker may too.
+        purpose='Nginx'
+        backup_storage "$name" >/dev/null 2>&1 || purpose='backup storage and Nginx'
+        if ! select_docker_access "$purpose" || ! backup_menu_storage "$name"; then pause; continue; fi
         set +e
         run_installation_flow production_update_apply "$name" "$directory" "$target"
         rc=$?
