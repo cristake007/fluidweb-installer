@@ -70,7 +70,7 @@ instance_update_action() {
           echo_info 'Application documentation only. No application containers will be restarted.'
         else
           echo_info 'A verified safety backup is mandatory. Application services will stop temporarily.'
-          echo_info 'Only changed application components will be rebuilt. Database schema upgrades are not supported.'
+          echo_info 'Only changed application components will be rebuilt. The application updates its own database tables at startup.'
         fi
         menu_select confirmation back 'confirm|Install update' 'back|Cancel' || return 0
         [[ "$confirmation" == confirm ]] || continue

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Development updates: fast-forward only; existing topology, no schema migration.
+# Development updates: fast-forward only; existing topology. The application
+# updates its own database tables at startup.
 update_git() {
   application_git "$@"
 }
@@ -29,12 +30,17 @@ update_scope() {
   }
   paths="$(update_git "$root" diff --name-only --no-renames "$old" "$target")" || return 1
   while IFS= read -r path; do
+    # Root documentation (README.md, CLAUDE.md, ...); nothing builds from it.
+    # A case pattern cannot exclude subdirectories, so check it here.
+    if [[ "$path" == *.md && "$path" != */* ]]; then continue; fi
     case "$path" in
       '') ;;
       compose.yaml|compose.yml|docker/compose*) echo "Runtime configuration change requires a dedicated upgrade: $path" >&2; return 1 ;;
       backend/*|docker/backend/*) backend=1 ;;
       frontend/*|docker/frontend/*) frontend=1 ;;
-      docs/*|README.md|LICENSE|LICENSE.md|.github/*|.gitignore|tests/*|AGENTS.md|ROADMAP.md) ;;
+      docs/*|LICENSE|.github/*|.gitignore|tests/*) ;;
+      # The Production image recipe; Development never builds from it.
+      docker/production/*) ;;
       *) echo "Unsupported update path: $path" >&2; return 1 ;;
     esac
   done <<< "$paths"
