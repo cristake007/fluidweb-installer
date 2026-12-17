@@ -53,7 +53,6 @@ instance_logs_action() {
       else
         services+=('production|Application')
       fi
-      if [[ "$kind" == installation ]]; then services+=('nginx|Nginx'); fi
       services+=('back|Back')
       menu_select service back "${services[@]}" || return 0
       [[ "$service" != back ]] || break

@@ -83,10 +83,12 @@ assert_contains "$out" Uninstall
 out="$(screen_case 'Start / Stop / Restart dispatch' $'start\nstop\nrestart\nback\n' manage_instance fluidweb-dev Development "$dev")"
 for action in Start Stop Restart; do assert_contains "$out" "LIFECYCLE:$action|fluidweb-dev|$dev|Development"; done
 
-out="$(screen_case 'View logs / installation and container modes' $'installation\nnginx\nback\ncontainer\nbackend\nrecent\nfrontend\nlive\nback\nback\n' instance_logs_action fluidweb-dev "$dev" Development)"
+out="$(screen_case 'View logs / installation and container modes' $'installation\ndatabase\nback\ncontainer\nbackend\nrecent\nfrontend\nlive\nback\nback\n' instance_logs_action fluidweb-dev "$dev" Development)"
 assert_contains "$out" 'Installation logs'
 assert_contains "$out" 'Container logs'
-assert_contains "$out" 'LOGS:installation|nginx|recent'
+assert_contains "$out" 'LOGS:installation|database|recent'
+# The Nginx log only repeats nginx -t output; failures already name its path.
+assert_absent "$out" 'Nginx'
 assert_contains "$out" 'LOGS:container|backend|recent'
 assert_contains "$out" 'LOGS:container|frontend|live'
 

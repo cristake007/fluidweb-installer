@@ -48,8 +48,8 @@
       "create team-dev $dev Development $ROOT" instance_backup_action team-dev "$dev" Development
     run_case verify "verify"$'\n'"$backup_id"$'\nback\n' 'Verify backup: completed.' 'Verify backup failed.' \
       "verify team-dev $dev Development $backup_id" instance_backup_action team-dev "$dev" Development
-    run_case logs $'installation\nnginx\nback\nback\n' 'Last 100 lines' 'Log reading failed' \
-      "logs team-dev $dev Development installation nginx recent" instance_logs_action team-dev "$dev" Development
+    run_case logs $'installation\ndatabase\nback\nback\n' 'Last 100 lines' 'Log reading failed' \
+      "logs team-dev $dev Development installation database recent" instance_logs_action team-dev "$dev" Development
     run_case update $'check\ninstall\nconfirm\nback\n' 'Application update completed' 'Update interrupted or failed' \
       "update team-dev $dev $dev/source $(update_revision) $(update_fetch) metadata" instance_update_action team-dev "$dev" Development
   done
