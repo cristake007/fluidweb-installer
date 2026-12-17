@@ -91,7 +91,7 @@ dev_install() {
   install_development_application fluidweb-dev "$dev" "$ROOT" 0 2>&1
 }
 out="$(dev_install)"
-assert_contains "$out" $'Login data/information to your FluidWeb instance:\nURL: http://127.0.0.1\nUsername: admin\nPassword: '"$PASS"
+assert_contains "$out" $'\n\nURL: http://127.0.0.1\nUsername: admin\nPassword: '"$PASS"
 assert_contains "$out" 'The password is shown only once. Copy it now.'
 assert_contains "$out" 'If it is lost, use Manage > Reset password.'
 [[ "$(grep -c -- "$PASS" <<< "$out")" == 1 ]]

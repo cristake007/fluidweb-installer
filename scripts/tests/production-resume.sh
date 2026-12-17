@@ -261,9 +261,6 @@ assert_contains "$out" 'ALPHA APPLICATION READY'
 [[ "$(sha256sum "$directory/secrets/production-database-password")" == "$secret_before" ]]
 [[ "$(fingerprint "$directory")" == "$before" ]]
 grep -Fq 'Resuming release image stage' "$directory/production.log"
-# The summary reports the image now saved for this instance.
-current="${RELEASE_IMAGE##*sha256:}"; assert_contains "$out" "(sha256:${current:0:12})"
-assert_absent "$out" '(sha256:111111111111)'
 # Once ready, the instance keeps its image even after a newer release.
 newer="ghcr.io/cristake007/fluidweb:v9.9-alpha@sha256:$(printf '9%.0s' {1..64})"
 if RELEASE_IMAGE="$newer" production_resume fluidweb-prod "$directory" "$ROOT" 2>/dev/null; then exit 1; fi
@@ -338,7 +335,10 @@ assert_absent "$out" 'ALPHA APPLICATION READY'
 set_state admin none
 out="$(resume "$directory")"
 expect_ops $'start Database\nstart Application\nfinal\nadmin create'
-assert_contains "$out" $'Login data/information to your FluidWeb instance:\nURL: http://'
+assert_contains "$out" $'\n\nURL: http://'
+assert_contains "$out" '(Production)'
+assert_contains "$out" 'Files and logs:'
+for label in database.log nginx.log instance.conf 'ghcr.io/' 'sha256:'; do assert_absent "$out" "$label"; done
 assert_contains "$out" $'Username: admin\nPassword: Resume-Admin-Pass'
 [[ "$(grep -c Resume-Admin-Pass <<< "$out")" == 1 ]]
 if grep -rqF Resume-Admin-Pass "$fixture"; then echo 'Password found in a file' >&2; exit 1; fi

@@ -203,7 +203,7 @@ installation_prepare() {
 
 # Presentation only. Called after the corresponding infrastructure checks pass.
 show_installation_summary() {
-  local name="$1" directory="$2" mode="$3" admin_state="${4:-}" domain access image
+  local name="$1" directory="$2" mode="$3" admin_state="${4:-}" domain
   printf '\n%b%s%b\n' "$CYAN" '------------------------------------------------------------' "$NC"
   if [[ "$mode" == Development ]]; then
     ui_header_line 'INSTALLATION COMPLETE' "$GREEN"
@@ -212,44 +212,11 @@ show_installation_summary() {
   fi
   printf '%b%s%b\n\n' "$CYAN" '------------------------------------------------------------' "$NC"
 
-  printf '%b%s%b\n' "$UI_BOLD" 'Installation details' "$NC"
-  printf '  %-20s %s\n' 'Environment:' "$mode" 'Instance:' "$name" 'Runtime directory:' "$directory"
-
-  if [[ "$mode" == Development ]]; then
-    domain="$(instance_conf_value "$directory/instance.conf" DOMAIN)" || return 1
-    if instance_is_local_host "$domain"; then access='Localhost'; else access='Public IP / domain'; fi
-    printf '\n%b%s%b\n' "$UI_BOLD" 'Application access' "$NC"
-    printf '  %-20s %b%s%b\n' 'Application URL:' "$GREEN" "http://$domain" "$NC"
-    printf '  %-20s %s\n' 'Access mode:' "$access"
-    printf '  %-20s %b%s%b\n' 'HTTP routing:' "$GREEN" 'Verified' "$NC"
-  fi
-
-  printf '\n%b%s%b\n' "$UI_BOLD" 'Configuration & logs' "$NC"
-  printf '  %-20s %s\n' 'Configuration:' "$directory/instance.conf" 'Database:' "$directory/database.log"
-  if [[ "$mode" == Development ]]; then
-    printf '  %-20s %s\n' 'Backend:' "$directory/backend.log" 'Frontend:' "$directory/frontend.log" 'Nginx:' "$directory/nginx.log"
-  else
-    printf '  %-20s %s\n' 'Application:' "$directory/production.log" 'Nginx:' "$directory/nginx.log"
-  fi
-
-  printf '\n%b%s%b\n' "$UI_BOLD" 'Next steps' "$NC"
-  if [[ "$mode" == Development ]]; then
-    printf '  %s\n' 'Open the application URL in your browser.'
-    if [[ "$access" != Localhost ]]; then
-      printf '  %s\n' 'External access depends on firewall and network settings.'
-    fi
-  else
-    domain="$(instance_conf_value "$directory/instance.conf" DOMAIN)" || return 1
-    printf '  %-20s %s\n' 'Application URL:' "http://$domain"
-    # Show the image this instance actually saved, not the installer default.
-    if image="$(production_saved_image "$directory" 2>/dev/null)"; then
-      printf '  %-20s %s\n' 'Release image:' "${image%@*} (sha256:$(cut -c1-12 <<< "${image##*@sha256:}"))"
-    else
-      printf '  %-20s %s\n' 'Release image:' 'unknown (production.env could not be verified)'
-    fi
-    printf '  %b%s%b\n' "$YELLOW" 'Public HTTP is active. Configure HTTPS on an external reverse proxy before handling sensitive traffic.' "$NC"
-  fi
-  if [[ -n "$admin_state" ]]; then show_admin_login "http://$domain" "$admin_state"; fi
+  domain="$(instance_conf_value "$directory/instance.conf" DOMAIN)" || return 1
+  printf '%-16s %s\n' 'Instance:' "$name ($mode)"
+  printf '%-16s %s\n' 'Files and logs:' "$directory"
+  if [[ -n "$admin_state" ]]; then show_admin_login "http://$domain" "$admin_state"
+  else printf '\n%s\n' "URL: http://$domain"; fi
   printf '\n%b%s%b\n' "$CYAN" '------------------------------------------------------------' "$NC"
 }
 
@@ -257,13 +224,12 @@ show_installation_summary() {
 # printf is a builtin, so it never becomes a process argument. Cleared here.
 show_admin_login() {
   local url="$1" state="$2"
-  printf '\n%s\n' 'Login data/information to your FluidWeb instance:'
+  printf '\n'
   printf '%s\n' "URL: $url" 'Username: admin'
   if [[ "$state" == created && -n "${INSTALL_ADMIN_PASSWORD:-}" ]]; then
     printf 'Password: %s\n' "$INSTALL_ADMIN_PASSWORD"
     printf '\n'
-    echo_info 'The password is shown only once. Copy it now.'
-    echo_info 'If it is lost, use Manage > Reset password.'
+    echo_info 'The password is shown only once. Copy it now. If it is lost, use Manage > Reset password.'
   else
     printf '%s\n' 'Password: use Manage > Reset password'
     echo_info 'The admin account already existed. Its password was not changed.'
