@@ -17,7 +17,7 @@ assert_contains "$out" "INSTALL_ARGS:Development|fluidweb-dev|$dev|127.0.0.1|809
 
 printf -v input 'development\n\n%s\npublic\n8091\nback\n' "$dev"
 out="$(screen_case 'Development / public IPv4 / cancel' "$input" new_installation_flow)"
-assert_contains "$out" 'Detected public IPv4: 8.8.8.8'
+assert_absent "$out" 'public IPv4'
 assert_contains "$out" 'http://8.8.8.8'
 assert_absent "$out" INSTALL_ARGS
 

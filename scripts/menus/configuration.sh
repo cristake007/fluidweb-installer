@@ -48,13 +48,11 @@ new_installation_flow() {
         back) return 0 ;;
         local) domain=127.0.0.1 ;;
         public)
-          echo_info 'Detecting public IPv4 address...'
           if ! domain="$(instance_public_ipv4 2>&1)"; then
             echo_error 'Public IPv4 detection failed. Check outbound HTTPS and curl/wget availability.'
             if [[ -n "$domain" ]]; then printf '%s\n' "$domain"; fi
             pause; continue
           fi
-          echo_info "Detected public IPv4: $domain"
           ;;
       esac
     else
