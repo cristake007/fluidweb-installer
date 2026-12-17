@@ -83,7 +83,7 @@ assert_contains "$out" 'Authenticated SQL'
 assert_contains "$out" 'Run checks again'
 [[ "$(grep -c 'Health check: INCOMPLETE' <<< "$out")" == 2 ]]
 
-out="$(screen_case 'Backup / list / create / verify / cancel restore and delete' "list"$'\ncreate\nconfirm\nverify\n'"$backup_id"$'\nrestore\n'"$backup_id"$'\nwrong\ndelete\n'"$backup_id"$'\nwrong\nback\n' instance_backup_action fluidweb-dev "$dev" Development)"
+out="$(screen_case 'Backup / list / create / verify / cancel restore and delete' "list"$'\ncreate\nverify\n'"$backup_id"$'\nrestore\n'"$backup_id"$'\nwrong\ndelete\n'"$backup_id"$'\nwrong\nback\n' instance_backup_action fluidweb-dev "$dev" Development)"
 assert_contains "$out" 'Backups: 1'
 assert_contains "$out" BACKUP_CREATE_CALLED
 assert_contains "$out" "BACKUP_VERIFY:$backup_id"

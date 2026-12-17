@@ -69,7 +69,9 @@ backup_run_operation() {
   local action="$1" name="$2" directory="$3" environment="$4" root="$5" id="$6" confirmation="$7" rc=0
   ui_screen "Manage / $name / $action" ''
   case "$action" in
-    'Create backup') backup_create "$name" "$directory" "$environment" "$root" || rc=$? ;;
+    'Create backup')
+      printf '%s\n\n' 'The application stops while the backup is made, then starts again.'
+      backup_create "$name" "$directory" "$environment" "$root" || rc=$? ;;
     'Verify backup') backup_verify "$name" "$directory" "$environment" "$id" || rc=$? ;;
     'Restore backup') backup_restore "$name" "$directory" "$environment" "$root" "$id" "$confirmation" || rc=$? ;;
     'Delete backup') backup_delete "$name" "$id" "$confirmation" || rc=$? ;;
@@ -100,9 +102,6 @@ instance_backup_action() {
       list) backup_list_report "$name"; continue ;;
       create)
         action='Create backup'
-        echo_info 'Running application containers will be stopped temporarily; PostgreSQL remains running.'
-        menu_select confirmation back 'confirm|Create backup' 'back|Cancel' || return 0
-        [[ "$confirmation" == confirm ]] || continue
         if ! backup_select_access "$name"; then pause; continue; fi ;;
       restore|verify|delete)
         case "$choice" in

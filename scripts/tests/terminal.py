@@ -93,7 +93,6 @@ try:
     expect(b"Press Enter to continue", b"\n")
     expect(b"ACCESS:sudo")
     expect(b"> Back", b"\x1b[A" * 5 + b"\n")
-    expect(b"> Cancel", b"\x1b[A\n")
     expect(b"Approve sudo for Docker and backup storage.")
     expect(b"> Cancel", b"\x1b[A\n")
     expect(b"Create backup: completed.")

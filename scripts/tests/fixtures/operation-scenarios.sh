@@ -47,7 +47,7 @@
       "restore team-dev $dev Development $ROOT $backup_id $backup_id" instance_backup_action team-dev "$dev" Development
     run_case delete "delete"$'\n'"$backup_id"$'\n'"$backup_id"$'\nback\n' 'Delete backup: completed.' 'Delete backup failed.' \
       "delete team-dev $backup_id $backup_id" instance_backup_action team-dev "$dev" Development
-    run_case create $'create\nconfirm\nback\n' 'Create backup: completed.' 'Create backup failed.' \
+    run_case create $'create\nback\n' 'Create backup: completed.' 'Create backup failed.' \
       "create team-dev $dev Development $ROOT" instance_backup_action team-dev "$dev" Development
     run_case verify "verify"$'\n'"$backup_id"$'\nback\n' 'Verify backup: completed.' 'Verify backup failed.' \
       "verify team-dev $dev Development $backup_id" instance_backup_action team-dev "$dev" Development
