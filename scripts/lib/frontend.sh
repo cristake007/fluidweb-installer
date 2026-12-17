@@ -5,6 +5,9 @@ frontend_compose() (
   shift 2
   unset COMPOSE_FILE COMPOSE_PROJECT_NAME COMPOSE_PROFILES COMPOSE_ENV_FILES POSTGRES_IMAGE
   unset FLUIDWEB_FRONTEND_ROOT FLUIDWEB_FRONTEND_DOMAIN FLUIDWEB_FRONTEND_PORT
+  # The Dockerfile is outside the build context. Buildx reads such files only
+  # below the working directory, so do not depend on where the installer started.
+  cd -- "$directory" || return 1
   docker_install_command "$DOCKER_ACCESS" compose --project-name "$name" \
     --project-directory "$directory" --env-file "$directory/.env" --env-file "$directory/frontend.env" \
     -f "$directory/compose.yaml" -f "$directory/compose.frontend.yaml" "$@"
