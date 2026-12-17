@@ -13,6 +13,7 @@ source "$SCRIPT_DIR/lib/progress.sh"
 source "$SCRIPT_DIR/lib/instance_config.sh"
 source "$SCRIPT_DIR/lib/reinstall.sh"
 source "$SCRIPT_DIR/lib/production.sh"
+source "$SCRIPT_DIR/lib/admin.sh"
 for page in "$SCRIPT_DIR"/menus/*.sh; do source "$page"; done
 fixture="$(mktemp -d)"
 trap 'rm -rf -- "$fixture"' EXIT
@@ -84,4 +85,6 @@ update_git() { if [[ "$2" == symbolic-ref ]]; then printf 'dev\n'; else printf '
 update_history_file() { printf '%s/update-history.tsv\n' "$1"; }
 update_worktree_clean() { return 0; }
 update_apply() { printf 'UPDATE_APPLY_CALLED\n'; }
+# stdout of fluidweb-admin is only the generated password.
+admin_account() { printf '%s\n' 'Fixture-Admin-Pass'; }
 

@@ -56,7 +56,7 @@ clean_reinstall_action() {
     echo_error 'Application checkout unavailable. Database was not reset.'
     pause; return 0
   fi
-  ui_progress_init 'Clean reinstall / PostgreSQL' 'Backend' 'Frontend' 'Nginx virtual host' 'Platform health check'
+  ui_progress_init 'Clean reinstall / PostgreSQL' 'Backend' 'Frontend' 'Nginx virtual host' 'Platform health check' 'Administrator account'
   ui_progress_update 0 RUNNING
   if ui_progress_capture error 0 database_reinstall "$name" "$directory" "$root" "$confirmation"; then
     ui_progress_update 0 OK
@@ -73,7 +73,7 @@ clean_reinstall_action() {
 # unfinished stage. Existing database, volume, secrets and instance.conf are kept.
 resume_installation_action() {
   local name="$1" directory="$2" environment="$3" root stage error row=0 index operation
-  local -a stages=('Database' 'Alpha release image and HTTP/JDBC' 'Nginx HTTP virtual host' 'HTTP application checks')
+  local -a stages=('Database' 'Alpha release image and HTTP/JDBC' 'Nginx HTTP virtual host' 'HTTP application checks' 'Administrator account')
   local -a order=(database image nginx final)
   root="$(realpath -e -- "$SCRIPT_DIR/..")" || return 0
   ui_screen "Manage / $name / Resume installation" ''
@@ -121,8 +121,15 @@ resume_installation_action() {
       pause; return 0
     fi
   done
+  # Create runs again after an interruption; an existing account is kept.
+  local admin_rc=0
+  install_admin_stage 4 "$name" "$directory" Production || admin_rc=$?
+  if (( admin_rc != 0 && admin_rc != 3 )); then
+    echo_info 'Runtime and database were preserved. Fix the cause, then choose Resume installation again.'
+    pause; return 0
+  fi
   ui_progress_end
-  show_installation_summary "$name" "$directory" Production
+  production_complete_and_summarize "$name" "$directory" "$admin_rc"
   pause
 }
 

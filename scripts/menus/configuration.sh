@@ -105,7 +105,7 @@ new_installation_flow() {
     if [[ "$access_mode" == public ]]; then
       echo_info 'Public Development HTTP: allow port 80 in the firewall only for intended testers.'
     fi
-    printf '\n%s\n\n' 'Install prepares host dependencies and the currently implemented infrastructure; the application schema is not initialized yet.'
+    printf '\n%s\n\n' 'Install prepares host dependencies, the infrastructure and the application, then creates the admin account.'
     menu_select choice install \
       'install|Install' 'edit|Edit configuration' 'back|Back' || return 0
     case "$choice" in

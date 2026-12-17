@@ -76,7 +76,7 @@ installation_prepare() {
   local mode="$1" name="$2" directory="$3" domain="$4" port="$5" error plan choice approval=none registered purpose=''
   local -a stages=('Linux / upstream validation' 'Host Dependencies' 'Docker daemon access' \
     'Instance configuration' 'Application source' 'Database' 'Backend' 'Frontend' \
-    'Nginx virtual host' 'Platform health check')
+    'Nginx virtual host' 'Platform health check' 'Administrator account')
   ui_screen "Installation / $mode" ''
   if ! error="$(instance_slot_candidate "$mode" "$name" "$directory" 2>&1)"; then
     echo_error "$error"; pause; return 0
@@ -121,7 +121,7 @@ installation_prepare() {
     echo_error 'Runtime directory preparation failed.'; pause; return 0
   fi
   if [[ "$mode" == Production ]]; then
-    stages=('Linux / upstream validation' 'Host Dependencies' 'Docker daemon access' 'Instance configuration' 'Database' 'Alpha release image and HTTP/JDBC' 'Nginx HTTP virtual host' 'HTTP application checks')
+    stages=('Linux / upstream validation' 'Host Dependencies' 'Docker daemon access' 'Instance configuration' 'Database' 'Alpha release image and HTTP/JDBC' 'Nginx HTTP virtual host' 'HTTP application checks' 'Administrator account')
   fi
   # All interactive prompts occur before progress begins, preserving row positions.
   ui_progress_init "${stages[@]}"
@@ -172,8 +172,14 @@ installation_prepare() {
           fi
           production_row=$((production_row + 1))
         done
-        ui_progress_end
-        show_installation_summary "$name" "$directory" Production
+        local admin_rc=0
+        install_admin_stage "$production_row" "$name" "$directory" Production || admin_rc=$?
+        if (( admin_rc == 0 || admin_rc == 3 )); then
+          ui_progress_end
+          production_complete_and_summarize "$name" "$directory" "$admin_rc"
+        else
+          echo_info 'Runtime and database were preserved. Fix the cause, then choose Manage > Resume installation.'
+        fi
       else
         ui_progress_update 5 FAILED
         ui_progress_end
@@ -192,7 +198,7 @@ installation_prepare() {
 
 # Presentation only. Called after the corresponding infrastructure checks pass.
 show_installation_summary() {
-  local name="$1" directory="$2" mode="$3" domain access image
+  local name="$1" directory="$2" mode="$3" admin_state="${4:-}" domain access image
   printf '\n%b%s%b\n' "$CYAN" '------------------------------------------------------------' "$NC"
   if [[ "$mode" == Development ]]; then
     ui_header_line 'INSTALLATION COMPLETE' "$GREEN"
@@ -227,7 +233,6 @@ show_installation_summary() {
     if [[ "$access" != Localhost ]]; then
       printf '  %s\n' 'External access depends on firewall and network settings.'
     fi
-    printf '  %b%s%b\n' "$YELLOW" 'Application schema is not initialized yet.' "$NC"
   else
     domain="$(instance_conf_value "$directory/instance.conf" DOMAIN)" || return 1
     printf '  %-20s %s\n' 'Application URL:' "http://$domain"
@@ -238,9 +243,69 @@ show_installation_summary() {
       printf '  %-20s %s\n' 'Release image:' 'unknown (production.env could not be verified)'
     fi
     printf '  %b%s%b\n' "$YELLOW" 'Public HTTP is active. Configure HTTPS on an external reverse proxy before handling sensitive traffic.' "$NC"
-    printf '  %b%s%b\n' "$YELLOW" 'Application schema and administrator setup are not available yet.' "$NC"
   fi
+  if [[ -n "$admin_state" ]]; then show_admin_login "http://$domain" "$admin_state"; fi
   printf '\n%b%s%b\n' "$CYAN" '------------------------------------------------------------' "$NC"
+}
+
+# The password exists only in INSTALL_ADMIN_PASSWORD, in this shell's memory.
+# printf is a builtin, so it never becomes a process argument. Cleared here.
+show_admin_login() {
+  local url="$1" state="$2"
+  printf '\n%s\n' 'Login data/information to your FluidWeb instance:'
+  printf '%s\n' "URL: $url" 'Username: admin'
+  if [[ "$state" == created && -n "${INSTALL_ADMIN_PASSWORD:-}" ]]; then
+    printf 'Password: %s\n' "$INSTALL_ADMIN_PASSWORD"
+    printf '\n'
+    echo_info 'The password is shown only once. Copy it now.'
+    echo_info 'If it is lost, use Manage > Reset password.'
+  else
+    printf '%s\n' 'Password: use Manage > Reset password'
+    echo_info 'The admin account already existed. Its password was not changed.'
+  fi
+  INSTALL_ADMIN_PASSWORD=''
+}
+
+# UI text for admin_account return codes.
+admin_account_error() {
+  local rc="$1" directory="$2" environment="$3"
+  case "$rc" in
+    3) printf '%s\n' 'The admin account already exists. Its password was not changed.' ;;
+    4) printf '%s\n' 'The admin account does not exist.' ;;
+    5) printf '%s\n' 'This application version does not include the fluidweb-admin command. A newer application version is required.' ;;
+    6) printf '%s\n' 'The application is not running and healthy. Start it, then try again.' ;;
+    *) printf 'The admin command failed. See %s.\n' "$(admin_account_log "$directory" "$environment")" ;;
+  esac
+}
+
+# Run outside ui_progress_capture: that helper merges stderr into its result,
+# while stdout of fluidweb-admin is the password. Sets INSTALL_ADMIN_PASSWORD.
+# Return: 0 created, 3 already existed, other values failed (row is FAILED).
+install_admin_stage() {
+  local row="$1" name="$2" directory="$3" environment="$4" rc=0
+  INSTALL_ADMIN_PASSWORD=''
+  ui_progress_update "$row" RUNNING
+  INSTALL_ADMIN_PASSWORD="$(admin_account create "$name" "$directory" "$environment")" || rc=$?
+  if (( rc == 0 || rc == 3 )); then
+    ui_progress_update "$row" OK
+    return "$rc"
+  fi
+  INSTALL_ADMIN_PASSWORD=''
+  ui_progress_update "$row" FAILED
+  ui_progress_end
+  printf '\n'
+  echo_error "$(admin_account_error "$rc" "$directory" "$environment")"
+  return "$rc"
+}
+
+# Production is complete only once the administrator exists.
+production_complete_and_summarize() {
+  local name="$1" directory="$2" admin_rc="$3" state=created
+  (( admin_rc == 0 )) || state=existing
+  if ! production_complete "$directory"; then
+    echo_error 'The admin account exists, but completion could not be recorded. Choose Resume installation again.'
+  fi
+  show_installation_summary "$name" "$directory" Production "$state"
 }
 
 # Shared remaining stages for New installation and Clean reinstall.
@@ -260,8 +325,14 @@ install_development_application() {
     fi
     row=$((row + 1))
   done
+  local admin_rc=0
+  install_admin_stage "$row" "$name" "$directory" Development || admin_rc=$?
+  if (( admin_rc != 0 && admin_rc != 3 )); then
+    echo_info 'Runtime and database were preserved. Create the account with Manage > Reset password.'
+    return 0
+  fi
   ui_progress_end
-  show_installation_summary "$name" "$directory" Development
+  show_installation_summary "$name" "$directory" Development "$([[ "$admin_rc" == 0 ]] && printf created || printf existing)"
 }
 
 # Keep the root menu alive when the foreground installation flow receives SIGINT.

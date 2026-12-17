@@ -5,7 +5,7 @@
 set -Eeuo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 SCRIPT_DIR="$ROOT/scripts"
-for lib in log ui docker progress instance_config database production nginx reinstall lifecycle uninstall backup; do
+for lib in log ui docker progress instance_config database production nginx reinstall lifecycle uninstall backup admin; do
   source "$SCRIPT_DIR/lib/$lib.sh"
 done
 source "$SCRIPT_DIR/menus/installation.sh"
@@ -165,6 +165,14 @@ platform_production_health_check() {
   record final
   [[ "$(setting fail)" != final ]] || { echo 'Fixture HTTP check failure'; return 1; }
 }
+admin_account() {
+  record "admin $1"
+  case "$(setting admin)" in
+    fail) echo 'Fixture admin diagnostics'; return 1 ;;
+    exists) return 3 ;;
+    *) set_state admin exists; printf '%s\n' Resume-Admin-Pass ;;
+  esac
+}
 resume() {
   : > "$ops"
   resume_installation_action fluidweb-prod "$1" Production < /dev/null 2>&1
@@ -192,7 +200,7 @@ out="$(resume "$directory")"
 assert_contains "$out" 'ALPHA APPLICATION READY'
 expect_ops "$(printf '%s\n' 'start Database' role_count verify_database 'start Database' \
   "compose_config $PRODUCTION_IMAGE" pull up 'start Database' 'start Application' nginx \
-  'start Database' 'start Application' final)"
+  'start Database' 'start Application' final 'admin create')"
 production_installation_complete "$directory"
 [[ "$(fingerprint "$directory")" == "$before" ]]
 [[ "$(production_saved_image "$directory")" == "$PRODUCTION_IMAGE" ]]
@@ -274,7 +282,7 @@ assert_absent "$out" 'ALPHA APPLICATION READY'
 set_state fail none
 out="$(resume "$directory")"
 assert_contains "$out" 'ALPHA APPLICATION READY'
-expect_ops $'start Database\nstart Application\nnginx\nstart Database\nstart Application\nfinal'
+expect_ops $'start Database\nstart Application\nnginx\nstart Database\nstart Application\nfinal\nadmin create'
 [[ "$(fingerprint "$directory")" == "$before" ]]
 
 # 3g. Failure at the final HTTP check, then resume runs only the final check.
@@ -290,10 +298,34 @@ assert_contains "$out" 'Fixture HTTP check failure'
 set_state fail none
 out="$(resume "$directory")"
 assert_contains "$out" 'ALPHA APPLICATION READY'
-expect_ops $'start Database\nstart Application\nfinal'
+expect_ops $'start Database\nstart Application\nfinal\nadmin create'
 production_installation_complete "$directory"
 # The completed instance remains manageable with its own saved digest.
 reinstall_check_runtime fluidweb-prod "$directory" "$ROOT" Production
+
+# 3i. Failure at the admin stage: not complete; Resume repeats the HTTP check
+# and creates the account without touching data. The password is shown once.
+mkdir "$fixture/r10"; directory="$fixture/r10/fluidweb-prod"; new_instance r10/fluidweb-prod
+installed_files "$directory" "$OLD_IMAGE"
+printf '%s\n' PRODUCTION_STATE=ready > "$directory/production.ready"
+printf '%s\n' 'server {}' > "$directory/nginx.conf"
+before="$(fingerprint "$directory")"
+rm -rf "$state"; set_state docker app; set_state vhost installed; set_state admin fail
+out="$(resume "$directory")"
+assert_contains "$out" 'The admin command failed.'
+assert_contains "$out" 'choose Resume installation again.'
+assert_absent "$out" 'ALPHA APPLICATION READY'
+[[ ! -e "$directory/installation.ready" ]]
+[[ "$(production_resume_stage fluidweb-prod "$directory" "$ROOT")" == final ]]
+set_state admin none
+out="$(resume "$directory")"
+expect_ops $'start Database\nstart Application\nfinal\nadmin create'
+assert_contains "$out" $'Login data/information to your FluidWeb instance:\nURL: http://'
+assert_contains "$out" $'Username: admin\nPassword: Resume-Admin-Pass'
+[[ "$(grep -c Resume-Admin-Pass <<< "$out")" == 1 ]]
+if grep -rqF Resume-Admin-Pass "$fixture"; then echo 'Password found in a file' >&2; exit 1; fi
+production_installation_complete "$directory"
+[[ "$(fingerprint "$directory")" == "$before" ]]
 
 # 3h. Inconsistent states are refused without changes.
 mkdir "$fixture/r9"; directory="$fixture/r9/fluidweb-prod"; new_instance r9/fluidweb-prod

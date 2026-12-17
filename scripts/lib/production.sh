@@ -130,12 +130,15 @@ production_resume() (
   production_start "$name" "$directory" "$callback"
 )
 
-# Final HTTP checks through host Nginx; only success marks the installation complete.
-production_finalize() (
-  local name="$1" directory="$2"
-  platform_production_health_check "$@" || return 1
+# Final HTTP checks through host Nginx. Completion is marked separately, only
+# after the administrator account exists.
+production_finalize() {
+  platform_production_health_check "$@"
+}
+
+production_complete() (
   umask 077
-  printf '%s\n' INSTALLATION_STATE=complete > "$directory/installation.ready"
+  printf '%s\n' INSTALLATION_STATE=complete > "$1/installation.ready"
 )
 
 production_installation_complete() {
@@ -155,7 +158,8 @@ production_marker() {
   [[ -f "$file" && ! -L "$file" && -O "$file" && "$(cat -- "$file")" == "$expected" ]] || return 2
 }
 
-# Print the first unfinished stage: database, image, nginx or final.
+# Print the first unfinished stage: database, image, nginx or final. The
+# final stage repeats the read-only HTTP checks, then creates the administrator.
 # Refuse a completed installation and any state that is not a clean prefix.
 production_resume_stage() {
   local name="$1" directory="$2" root="$3" ids db backend frontend rc item
