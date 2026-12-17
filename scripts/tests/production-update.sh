@@ -68,7 +68,7 @@ health_nginx_vhost() { return 0; }
 platform_production_health_check() {
   if [[ -z "${nginx_check_token:-}" ]]; then [[ "$(setting nginx)" != closed ]] && release_ok; return; fi
   [[ "$nginx_check_token" =~ ^[0-9a-f]{32}$ && "$(setting nginx)" == closed ]] &&
-    grep -Fq "\"$nginx_check_token\") { return 503; }" "$directory/nginx-maintenance.conf" && release_ok
+    grep -Fqx "        if (\$http_x_fluidweb_update_check != \"$nginx_check_token\") {" "$directory/nginx-maintenance.conf" && release_ok
 }
 nginx_switch_vhost() {
   [[ "$1" == fluidweb-prod && "$2" == "$directory" ]] || return 1
@@ -226,12 +226,14 @@ assert_contains "$out" 'Another update is running.'
 [[ ! -s "$ops" ]]
 exec {held}>&-
 
-# 8. The maintenance vhost is the saved vhost plus one token check.
+# 8. The maintenance vhost is the saved vhost plus the token check and the upgrade page.
 new_instance render
 token="$(printf 'a%.0s' {1..32})"
 nginx_render_maintenance "$directory" "$token" > "$fixture/maintenance.conf"
-[[ "$( (diff "$directory/nginx.conf" "$fixture/maintenance.conf" || :) | grep -c "^>")" == 1 ]]
-grep -A1 -Fx '    location / {' "$fixture/maintenance.conf" | grep -Fqx "        if (\$http_x_fluidweb_update_check != \"$token\") { return 503; }"
+[[ "$( (diff "$directory/nginx.conf" "$fixture/maintenance.conf" || :) | grep -c "^>")" == 6 ]]
+grep -A2 -Fx '    location / {' "$fixture/maintenance.conf" | grep -Fqx "        if (\$http_x_fluidweb_update_check != \"$token\") {"
+grep -Fq 'return 503 "<!doctype html>' "$fixture/maintenance.conf"
+grep -Fq '<h1>Application is upgrading</h1>' "$fixture/maintenance.conf"
 if nginx_render_maintenance "$directory" 'bad token' >/dev/null; then exit 1; fi
 printf '%s\n' 'server {}' > "$directory/nginx.conf"
 if nginx_render_maintenance "$directory" "$token" >/dev/null; then exit 1; fi

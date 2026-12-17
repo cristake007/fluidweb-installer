@@ -38,12 +38,22 @@ nginx_render_production() {
 # The instance's saved vhost, with every request answered 503 unless it carries
 # the update token. Users cannot write data while an update is verified.
 nginx_render_maintenance() {
-  local directory="$1" token="$2" rendered
+  local directory="$1" token="$2" rendered page
   [[ "$token" =~ ^[0-9a-f]{32}$ ]] || return 1
   [[ -f "$directory/nginx.conf" && ! -L "$directory/nginx.conf" && -O "$directory/nginx.conf" ]] || return 1
-  rendered="$(awk -v token="$token" '
+  # Shown to users while an update runs. No double quotes or $ (Nginx string).
+  page="<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><meta http-equiv='refresh' content='30'><title>Application is upgrading</title></head><body style='font-family:system-ui,sans-serif;text-align:center;padding:4em 1em;color:#222'><h1>Application is upgrading</h1><p>FluidWeb is being updated and will be back in a few minutes.</p><p>This page reloads automatically.</p></body></html>"
+  rendered="$(awk -v token="$token" -v page="$page" '
     { print }
-    /^    location \/ \{$/ && !done { print "        if ($http_x_fluidweb_update_check != \"" token "\") { return 503; }"; done = 1 }
+    /^    location \/ \{$/ && !done {
+      print "        default_type text/html;"
+      print "        if ($http_x_fluidweb_update_check != \"" token "\") {"
+      print "            add_header Retry-After 120 always;"
+      print "            add_header Cache-Control no-store always;"
+      print "            return 503 \"" page "\";"
+      print "        }"
+      done = 1
+    }
   ' "$directory/nginx.conf")" || return 1
   [[ "$(grep -c 'http_x_fluidweb_update_check' <<< "$rendered")" == 1 ]] || return 1
   printf '%s\n' "$rendered"
