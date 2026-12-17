@@ -156,7 +156,7 @@ requirements_collect_system() {
   release="$(uname -r 2>/dev/null || true)"
   os="$(requirements_os_name || true)"
   case "$kernel" in
-    Linux) requirements_emit 'Operating system' OK "${os:-Linux}" ;;
+    Linux) requirements_emit 'Operating system' INFO "${os:-Linux}" ;;
     '') requirements_emit 'Operating system' UNKNOWN 'Cannot detect operating system' ;;
     *) requirements_emit 'Operating system' UNSUPPORTED "$kernel (Linux required)" ;;
   esac

@@ -53,8 +53,8 @@ select_docker_access() { return 0; }
 docker_access_detect() { printf '%s\n' direct; }
 sudo_keepalive_start() { return 0; }
 sudo_keepalive_stop() { return 0; }
-requirements_collect_system() { printf 'Operating system\tOK\tFixture Linux\n'; }
-requirements_collect_resources() { printf 'CPU\tOK\tFixture\n'; }
+requirements_collect_system() { printf 'Operating system\tINFO\tFixture Linux\n'; }
+requirements_collect_resources() { printf 'CPU\tINFO\tFixture\n'; }
 requirements_default_ports() { printf 'HTTP port 80\tFREE\tFixture\n'; }
 requirements_collect_dependencies() { printf 'Docker CLI\tFOUND\tFixture\n'; }
 lifecycle_status() { printf '%s\n' Healthy; }

@@ -191,6 +191,11 @@ assert_absent "$out" ORPHAN_RESET_CALLED
 out="$(screen_case 'System requirements / refresh' $'check\nback\n' show_requirements)"
 for label in 'System Requirements' 'Operating system' CPU 'HTTP port 80' 'Docker CLI' 'Refresh checks'; do assert_contains "$out" "$label"; done
 [[ "$(grep -c 'Fixture Linux' <<< "$out")" == 2 ]]
+# Facts about the server are one group, separate from the requirements, and
+# every title is directly followed by its rows.
+out="$(sed $'s/\033\\[[0-9;]*m//g' <<< "$out")"
+for pair in $'Required software\n  Docker CLI' $'Ports\n  HTTP port 80' $'System information\n  Operating system'; do assert_contains "$out" "$pair"; done
+assert_absent "$out" '[INFO]'
 
 # Validate the actual terminal key decoder using byte sequences.
 source "$ROOT/scripts/lib/ui.sh"

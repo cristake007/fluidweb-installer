@@ -40,7 +40,7 @@ Install now validates Linux, the selected upstream port (1024–65535), domain a
 
 New installation probes the local TCP listeners immediately before prompting for an upstream port. It prefers 8080 in Development and 8081 in Production, searches at most 100 consecutive candidates, and permits manual entry if no candidate can be verified. No persistent free-port cache is used. A candidate is not a reservation; the selected port is revalidated before writing configuration. Prepared but stopped instances are not yet considered in port allocation. Ctrl+C cancels the foreground new-installation flow and returns to the main menu with `Installation canceled.`; the parent owns terminal restoration. Cancellation does not delete any already-created runtime files. Root-menu Ctrl+C still exits.
 
-The System Requirements screen groups the same checks under System, Resources, Network & Ports and Host Dependencies, using a common aligned status renderer.
+The System Requirements screen groups the checks under Required software and Ports, followed by System information, which lists plain facts about the server without a status.
 
 ## PostgreSQL infrastructure
 

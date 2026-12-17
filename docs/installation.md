@@ -96,7 +96,7 @@ Decizii explicite ale product owner-ului: Nginx rulează pe host în ambele medi
 
 ### System Requirements — implementare inițială
 
-Inventarul read-only afișează două secțiuni: System Requirements și Host Dependencies. Bash și privilegiile sunt colectate intern. Nu instalăm pachete sau modificăm servicii din această pagină. FOUND indică disponibilitatea executabilului și a versiunii, nu compatibilitatea garantată.
+Inventarul read-only afișează Required software, Ports și, separat, System information: date despre server, fără status (2026-12-17). Bash și privilegiile sunt colectate intern. Nu instalăm pachete sau modificăm servicii din această pagină. FOUND indică disponibilitatea executabilului și a versiunii, nu compatibilitatea garantată.
 
 ### Configurarea inițială a instanței — increment
 
