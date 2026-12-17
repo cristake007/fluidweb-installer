@@ -35,10 +35,8 @@ instance_update_action() {
           if scope="$(update_scope "$root" "$checked" "$target")"; then
             if [[ "$scope" == current ]]; then status='Up to date'
             else status='Update available'; fi
-            echo_info "$status"
-          else status='Unsupported or divergent'; echo_error "$status"; fi
-        else echo_error 'Could not check origin/dev.'; fi
-        pause ;;
+          else status='Unsupported or divergent'; echo_error "$status"; pause; fi
+        else echo_error 'Could not check origin/dev.'; pause; fi ;;
       changes)
         ui_screen "Manage / $name / View available changes" ''
         if [[ -n "$target" && "$target" != "$current" && "$checked" == "$current" ]]; then
@@ -121,11 +119,10 @@ production_update_action() {
         if production_log_ready "$directory" && candidate="$(production_release_image "$directory/production.log")"; then
           if [[ "$candidate" == "$current" ]]; then status='Up to date'
           else target="$candidate"; status='Update available'; fi
-          echo_info "$status"
         else
           echo_error "The current release could not be read. See $directory/production.log."
-        fi
-        pause ;;
+          pause
+        fi ;;
       history)
         ui_screen "Manage / $name / Update history" ''
         if file="$(update_history_file "$directory")" && [[ -f "$file" ]]; then

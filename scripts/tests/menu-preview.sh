@@ -102,6 +102,9 @@ assert_contains "$out" 'Check for a supported available update first.'
 assert_contains "$out" 'Update available'
 assert_contains "$out" CHANGE_FIXTURE
 assert_absent "$out" UPDATE_APPLY_CALLED
+out="$(screen_case 'Update / check shows both revisions' $'check\nback\n' instance_update_action fluidweb-dev "$dev" Development)"
+assert_contains "$out" 'Target revision:      bbbbbbbbbbbb'
+assert_absent "$out" 'Press Enter to continue'
 # Production update: release from the alpha channel, safety backup, rollback.
 (
   INSTALLED="ghcr.io/cristake007/fluidweb:v1.1-alpha@sha256:$(printf '1%.0s' {1..64})"
@@ -122,6 +125,14 @@ assert_absent "$out" UPDATE_APPLY_CALLED
   out="$(screen_case 'Update Production / check / install' $'check\ninstall\nconfirm\nback\n' instance_update_action fluidweb-prod "$prod" Production)"
   assert_contains "$out" "PRODUCTION_UPDATE:fluidweb-prod|$prod|$RELEASE"
   assert_contains "$out" 'Application update completed.'
+  # A successful check returns to the page with both versions without a pause.
+  out="$(screen_case 'Update Production / check shows both versions' $'check\nback\n' instance_update_action fluidweb-prod "$prod" Production)"
+  assert_contains "$out" 'New release:          v1.2-alpha'
+  assert_absent "$out" 'Press Enter to continue'
+  out="$( (production_release_image() { return 1; }
+    screen_case 'Update Production / failed check' $'check\nback\n' instance_update_action fluidweb-prod "$prod" Production) )"
+  assert_contains "$out" 'The current release could not be read.'
+  assert_contains "$out" 'Press Enter to continue'
   out="$( (production_update_apply() { return 1; }
     screen_case 'Update Production / failed' $'check\ninstall\nconfirm\nback\n' instance_update_action fluidweb-prod "$prod" Production) )"
   assert_contains "$out" 'Update failed. The messages above show the cause and what was restored.'
