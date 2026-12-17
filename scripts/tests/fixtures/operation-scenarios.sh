@@ -69,6 +69,21 @@
   health_nginx_http() { return 0; }
   out="$(screen_case 'Health / healthy Development stack' $'back\n' instance_health_action fluidweb-dev "$dev" Development)"
   assert_contains "$out" 'Health check: PASSED'
+  for label in 'Backend container' 'Frontend container' 'API through Nginx' 'http://127.0.0.1'; do assert_contains "$out" "$label"; done
+  # Result and menu stay on the installer screen and fit a 24-line terminal.
+  out="$(UI_ALTERNATE=1; printf '\n' | instance_health_action fluidweb-dev "$dev" Development)"
+  printf -v leave '\033[?1049l'
+  assert_absent "$out" "$leave"
+  printf -v clear '\033[2J'
+  (( $(wc -l <<< "${out##*"$clear"}") <= 25 ))
+  health_backend_http() { [[ "$2" == live ]]; }
+  out="$(screen_case 'Health / API without database' $'back\n' instance_health_action fluidweb-dev "$dev" Development)"
+  assert_contains "$out" 'Responds, but cannot use the database'
+  health_backend_http() { return 0; }
+  lifecycle_verified_ids() { return 1; }
+  out="$(screen_case 'Health / unverified instance' $'back\n' instance_health_action fluidweb-dev "$dev" Development)"
+  assert_contains "$out" 'Health check: FAILED (1 failed'
+  lifecycle_verified_ids() { printf 'db|backend|frontend\n'; }
   health_database_query() { return 1; }
   out="$(screen_case 'Health / failed SQL probe' $'back\n' instance_health_action fluidweb-dev "$dev" Development)"
   assert_contains "$out" 'Health check: FAILED'

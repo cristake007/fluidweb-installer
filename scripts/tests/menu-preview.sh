@@ -83,7 +83,8 @@ assert_contains "$out" 'LOGS:container|frontend|live'
 
 out="$(screen_case 'Health check / production incomplete / refresh' $'refresh\nback\n' instance_health_action fluidweb-prod "$prod" Production)"
 assert_contains "$out" 'Health check: INCOMPLETE'
-assert_contains "$out" 'Authenticated SQL'
+assert_contains "$out" 'Database login'
+assert_absent "$out" 'Press Enter to continue'
 assert_contains "$out" 'Run checks again'
 [[ "$(grep -c 'Health check: INCOMPLETE' <<< "$out")" == 2 ]]
 

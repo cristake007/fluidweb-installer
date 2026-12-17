@@ -1,35 +1,47 @@
 #!/usr/bin/env bash
 # Health report: independent checks continue after failures. No repairs.
+# One line per check, so the result and its menu fit on one screen. The reason
+# is shown only for a check that did not pass.
 
 health_row() {
-  local label="$1" state="$2" detail="$3" color=''
+  local label="$1" state="$2" detail="${3:-}" color=''
   case "$state" in
-    OK) color="$GREEN" ;;
+    OK) color="$GREEN"; detail='' ;;
     FAILED) color="$RED"; health_failed=$((health_failed + 1)) ;;
     WARNING) color="$YELLOW"; health_warnings=$((health_warnings + 1)) ;;
     SKIPPED) color="$YELLOW"; health_skipped=$((health_skipped + 1)) ;;
   esac
-  printf '  %-25s %b%-10s%b %s\n' "$label" "$color" "[$state]" "$NC" "$detail"
+  printf '  %-23s %b%-9s%b %s\n' "$label" "$color" "[$state]" "$NC" "$detail"
 }
 
 health_container_report() {
   local label="$1" id="$2" state
   state="$(lifecycle_service_status "$id")"
   case "$state" in
-    Healthy) health_row "$label" OK "$state" ;;
+    Healthy) health_row "$label" OK ;;
     Starting|Restarting|'Running (unchecked)') health_row "$label" WARNING "$state" ;;
-    'Not provisioned') health_row "$label" SKIPPED "$state" ;;
+    'Not provisioned') health_row "$label" SKIPPED 'Not installed' ;;
     *) health_row "$label" FAILED "$state" ;;
   esac
 }
 
 health_probe() {
-  local label="$1" success="$2" failure="$3"
-  shift 3
+  local label="$1" failure="$2"
+  shift 2
   if "$@" >/dev/null 2>&1; then
-    health_row "$label" OK "$success"
+    health_row "$label" OK
   else
     health_row "$label" FAILED "$failure"
+  fi
+}
+
+health_application_api() {
+  if ! health_backend_http "$1" live >/dev/null 2>&1; then
+    health_row 'Application API' FAILED 'Not responding'
+  elif ! health_backend_http "$1" ready >/dev/null 2>&1; then
+    health_row 'Application API' FAILED 'Responds, but cannot use the database'
+  else
+    health_row 'Application API' OK
   fi
 }
 
@@ -37,114 +49,72 @@ health_nginx_config_exists() {
   [[ -e "/etc/nginx/conf.d/fluidweb-$1.conf" || -L "/etc/nginx/conf.d/fluidweb-$1.conf" ]]
 }
 
-health_run_report() {
-  local name="$1" directory="$2" environment="$3"
-  local ids db='' backend='' frontend='' domain='' image=''
-  local health_failed=0 health_warnings=0 health_skipped=0
-  printf '%-22s %s\n\n' 'Environment:' "$environment" 'Instance:' "$name"
-  printf '%b%s%b\n' "$UI_BOLD" 'Instance infrastructure' "$NC"
+health_run_checks() {
+  local name="$1" directory="$2" environment="$3" ids db='' backend='' frontend='' image=''
   if ! instance_slot_validate "$environment" "$name" "$directory" >/dev/null 2>&1 ||
      ! ids="$(lifecycle_verified_ids "$name" "$directory" "$environment" 2>/dev/null)"; then
-    health_row 'Resource ownership' FAILED 'Instance configuration or Docker ownership could not be verified.'
-    echo_error 'Health check: FAILED'
-    echo_info 'No service probes were executed.'
+    health_row 'Instance identity' FAILED 'Files or containers not verified'
     return 0
   fi
   if [[ "$ids" == absent ]]; then
-    health_row 'Resource ownership' SKIPPED 'No provisioned Docker resources.'
-    echo_info 'Health check: INCOMPLETE (no services available to check).'
+    health_row 'Instance containers' SKIPPED 'Not installed'
     return 0
   fi
-  health_row 'Resource ownership' OK 'Verified Docker project, network and database volume'
+  health_row 'Instance identity' OK
   IFS='|' read -r db backend frontend <<< "$ids"
-
-  printf '\n%b%s%b\n' "$UI_BOLD" 'Database' "$NC"
-  health_container_report 'PostgreSQL container' "$db"
+  health_container_report 'Database container' "$db"
   if [[ -n "$db" ]]; then
-    health_probe 'Authenticated SQL' 'Application role and database verified' 'Connection, login or role check failed' health_database_query "$db" "$directory"
-  else
-    health_row 'Authenticated SQL' SKIPPED 'Database not provisioned'
+    health_probe 'Database login' 'Connection, login or role check failed' health_database_query "$db" "$directory"
   fi
-
   if [[ "$environment" == Development ]]; then
-    printf '\n%b%s%b\n' "$UI_BOLD" 'Backend' "$NC"
-    health_container_report 'Open Liberty container' "$backend"
-    if [[ -n "$backend" ]]; then
-      health_probe 'HTTP liveness' 'Java endpoint responded UP' 'Liveness endpoint unavailable' health_backend_http "$backend" live
-      health_probe 'HTTP readiness' 'Java / JDBC connection verified' 'Readiness endpoint unavailable or DOWN' health_backend_http "$backend" ready
-    else
-      health_row 'HTTP liveness' SKIPPED 'Backend not provisioned'
-      health_row 'HTTP readiness' SKIPPED 'Backend not provisioned'
-    fi
-    printf '\n%b%s%b\n' "$UI_BOLD" 'Frontend' "$NC"
-    health_container_report 'Angular container' "$frontend"
-    if [[ -n "$frontend" ]]; then
-      health_probe 'Angular HTTP' 'Application entry page returned HTTP 200' 'Angular entry page unavailable' health_frontend_http "$frontend"
-    else
-      health_row 'Angular HTTP' SKIPPED 'Frontend not provisioned'
-    fi
-    printf '\n%b%s%b\n' "$UI_BOLD" 'Nginx / application access' "$NC"
-    health_probe 'Nginx service' 'Host service active' 'Host service inactive or status unavailable' systemctl is-active --quiet nginx
-    if health_nginx_config_exists "$name"; then
-      health_probe 'Instance virtual host' 'Matches saved instance configuration' 'Missing, changed or unverifiable vhost' health_nginx_vhost "$name" "$directory"
-    else
-      health_row 'Instance virtual host' SKIPPED 'Not provisioned'
-    fi
-    if domain="$(instance_conf_value "$directory/instance.conf" DOMAIN 2>/dev/null)" && valid_instance_host Development "$domain"; then
-      if [[ -n "$frontend" ]]; then
-        health_probe 'Frontend routing' 'Nginx returned Angular entry page' 'HTTP routing to Angular failed' health_nginx_http "$domain" / angular
-      else
-        health_row 'Frontend routing' SKIPPED 'Frontend not provisioned'
-      fi
-      if [[ -n "$backend" ]]; then
-        health_probe 'API routing' 'Nginx returned API readiness UP' 'HTTP routing to ready API failed' health_nginx_http "$domain" /api/health/ready api
-      else
-        health_row 'API routing' SKIPPED 'Backend not provisioned'
-      fi
-      printf '\n  %-25s %s\n' 'Application URL:' "http://$domain"
-    else
-      health_row 'Application address' FAILED 'Missing or invalid address'
-    fi
+    health_container_report 'Backend container' "$backend"
+    if [[ -n "$backend" ]]; then health_application_api "$backend"; fi
+    health_container_report 'Frontend container' "$frontend"
+    if [[ -n "$frontend" ]]; then health_probe 'Application page' 'Not available' health_frontend_http "$frontend"; fi
   else
-    printf '\n'
-    health_container_report 'Production application' "$backend"
-    if [[ -n "$backend" ]]; then
-      health_probe 'HTTP liveness' 'Java endpoint responded UP' 'Liveness endpoint unavailable' health_backend_http "$backend" live
-      health_probe 'HTTP readiness' 'Java / JDBC connection verified' 'Readiness endpoint unavailable or DOWN' health_backend_http "$backend" ready
-      health_probe 'Angular shell' 'Application entry page returned HTTP 200' 'Application entry page unavailable' health_production_frontend_http "$backend"
-    fi
-    if [[ -n "$backend" ]]; then
-      printf '\n%b%s%b\n' "$UI_BOLD" 'Nginx / public HTTP' "$NC"
-      health_probe 'Nginx service' 'Host service active' 'Host service inactive or status unavailable' systemctl is-active --quiet nginx
-      if health_nginx_config_exists "$name"; then
-        health_probe 'Instance virtual host' 'Matches saved instance configuration' 'Missing, changed or unverifiable vhost' health_nginx_vhost "$name" "$directory"
-      else
-        health_row 'Instance virtual host' FAILED 'Vhost not provisioned'
-      fi
-      if domain="$(instance_conf_value "$directory/instance.conf" DOMAIN 2>/dev/null)" && valid_domain "$domain"; then
-        image="$(production_saved_image "$directory" 2>/dev/null)" || image=''
-        health_probe 'Angular routing' 'Nginx returned Angular entry page' 'HTTP routing to Angular failed' nginx_production_http_check "$domain" / angular "$image"
-        health_probe 'API routing' 'Nginx returned Java/JDBC readiness UP' 'HTTP routing to ready API failed' nginx_production_http_check "$domain" /api/health/ready api "$image"
-        printf '\n  %-25s %s\n' 'Application URL:' "http://$domain"
-      else
-        health_row 'Application address' FAILED 'Missing or invalid domain'
-      fi
-    fi
+    health_container_report 'Application container' "$backend"
+    # Without the application there is nothing to reach through Nginx yet.
+    [[ -n "$backend" ]] || return 0
+    health_application_api "$backend"
+    health_probe 'Application page' 'Not available' health_production_frontend_http "$backend"
   fi
+  health_probe 'Nginx service' 'Not running' systemctl is-active --quiet nginx
+  if health_nginx_config_exists "$name"; then
+    health_probe 'Nginx site' 'Missing or changed configuration' health_nginx_vhost "$name" "$directory"
+  elif [[ "$environment" == Production ]]; then
+    health_row 'Nginx site' FAILED 'Not installed'
+  else
+    health_row 'Nginx site' SKIPPED 'Not installed'
+  fi
+  if ! domain="$(instance_conf_value "$directory/instance.conf" DOMAIN 2>/dev/null)" ||
+     ! valid_instance_host "$environment" "$domain"; then
+    domain=''
+    health_row 'Instance address' FAILED 'Missing or invalid'
+    return 0
+  fi
+  if [[ "$environment" == Development ]]; then
+    if [[ -n "$frontend" ]]; then health_probe 'Page through Nginx' 'Not reachable' health_nginx_http "$domain" / angular; fi
+    if [[ -n "$backend" ]]; then health_probe 'API through Nginx' 'Not reachable' health_nginx_http "$domain" /api/health/ready api; fi
+  else
+    image="$(production_saved_image "$directory" 2>/dev/null)" || image=''
+    health_probe 'Page through Nginx' 'Not reachable' nginx_production_http_check "$domain" / angular "$image"
+    health_probe 'API through Nginx' 'Not reachable' nginx_production_http_check "$domain" /api/health/ready api "$image"
+  fi
+}
 
-  printf '\n%b%s%b\n' "$CYAN" '------------------------------------------------------------' "$NC"
+health_run_report() {
+  local domain='' health_failed=0 health_warnings=0 health_skipped=0 counts
+  health_run_checks "$@"
+  printf '\n'
+  counts="$health_failed failed, $health_warnings warnings, $health_skipped skipped"
   if (( health_failed > 0 )); then
-    echo_error 'Health check: FAILED'
+    echo_error "Health check: FAILED ($counts)"
   elif (( health_warnings > 0 || health_skipped > 0 )); then
-    echo_info 'Health check: INCOMPLETE'
+    echo_info "Health check: INCOMPLETE ($counts)"
   else
     echo_success 'Health check: PASSED'
   fi
-  printf 'Failed: %s  |  Warnings: %s  |  Skipped: %s\n' "$health_failed" "$health_warnings" "$health_skipped"
-  if [[ "$environment" == Development ]]; then
-    printf '%s\n' 'External network access and browser rendering are not verified.'
-  fi
-  printf '%s\n' 'Infrastructure checks only. Application schema is not checked.'
+  if [[ -n "$domain" ]]; then printf '%s\n' "http://$domain (checked only from this server)"; fi
 }
 
 instance_health_action() {
@@ -152,15 +122,10 @@ instance_health_action() {
   while true; do
     ui_screen "Manage / $name / Health check" ''
     if ! select_docker_access; then pause; return 0; fi
-    if (( UI_ALTERNATE )); then printf '\033[0m\033[?25h\033[?1049l'; fi
-    printf '\n%b%s%b\n' "$CYAN" '============================================================' "$NC"
-    ui_header_line "Manage / $name / Health check" "$GREEN"
-    printf '%b%s%b\n\n' "$CYAN" '============================================================' "$NC"
+    # Clear an approval prompt so the report starts on a clean screen.
+    ui_screen "Manage / $name / Health check" ''
     health_run_report "$name" "$directory" "$environment"
     printf '\n'
-    pause
-    if (( UI_ALTERNATE )); then printf '\033[?1049h\033[0m\033[?25h'; fi
-    ui_screen "Manage / $name / Health check" ''
     menu_select choice back 'refresh|Run checks again' 'back|Back' || return 0
     [[ "$choice" != back ]] || return 0
   done
